@@ -22,7 +22,7 @@ SOURCES = [
  "WHITE-CIDR-RU-all.txt", "WHITE-CIDR-RU-checked.txt", "WHITE-SNI-RU-all.txt"
 ]
 PREFIXES = ("vless://","vmess://","trojan://","ss://","ssr://","hysteria2://","hy2://","tuic://")
-CATEGORIES = ("SAMSON_GEMINI","SAMSON_GPT","SAMSON_YOUTUBE","SAMSON_TELEGRAM","SAMSON_WHITELIST","SAMSON_PUBLIC","SAMSON_LOW_PING","SAMSON_FAST","SAMSON_STABLE","SAMSON_SPEED","SAMSON_MOBILE","SAMSON_BACKUP","SAMSON_VLESS","SAMSON_VMESS","SAMSON_TROJAN","SAMSON_SHADOWSOCKS","SAMSON_HYSTERIA2","SAMSON_TUIC")
+CATEGORIES = ("SAMSON_PUBLIC","SAMSON_LOW_PING","SAMSON_FAST","SAMSON_STABLE","SAMSON_SPEED","SAMSON_MOBILE","SAMSON_BACKUP","SAMSON_VLESS","SAMSON_VMESS","SAMSON_TROJAN","SAMSON_SHADOWSOCKS","SAMSON_HYSTERIA2","SAMSON_TUIC")
 STATUSES = ("ПРОВЕРЕНО","ИСТОЧНИК ДОСТУПЕН","ОЖИДАЕТ ПРОВЕРКИ","НЕ РАБОТАЕТ","ДУБЛИКАТ","ОШИБКА ИСТОЧНИКА","ЗАПРЕЩЕНО ИСТОЧНИКОМ","УСТАРЕЛО")
 OPERATORS = ("БИЛАЙН","МТС","МЕГАФОН","ТЕЛЕ2","НЕИЗВЕСТНО")
 def now(): return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -102,7 +102,7 @@ def main():
         print(str(e),file=sys.stderr)
         return 2
     proofs=load_proofs()
-    live=[]; pending=[]; retained=[]; categorized={c:[] for c in CATEGORIES}
+    live=[]; pending=[]; retained=[]; ranked=[]; categorized={c:[] for c in CATEGORIES}
     rows=[]
     # Keep last known-good entries if a source drops them or evidence expires.
     previous={}
@@ -150,7 +150,8 @@ def main():
                 name=f"{category}-{country}-{region}-{operator}{ping_tag}{speed_tag}-ПРОВЕРЕНО"
                 live.append((name,item["uri"]))
                 categorized[category].append((name,item["uri"]))
-            rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"ПРОВЕРЕНО","categories":valid,"country":country,"region":region,"operator":operator})
+            ranked.append((item,proof))
+            rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"ПРОВЕРЕНО","categories":sorted(valid),"country":country,"region":region,"operator":operator})
         else:
             pending.append(item["uri"])
             rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"ОЖИДАЕТ ПРОВЕРКИ","country":"НЕИЗВЕСТНО","region":"НЕИЗВЕСТНО","operator":"НЕИЗВЕСТНО","categories":[]})
@@ -169,9 +170,52 @@ def main():
     atomic_write(OUT/"SAMSON_PUBLIC.txt",emit(categorized["SAMSON_PUBLIC"]))
     for category in CATEGORIES:
         atomic_write(OUT/f"{category}.txt",emit(categorized[category]))
+
+    # Кандидатные подписки не являются подтверждением работоспособности или доступа к сервисам.
+    def candidate_emit(items, label):
+        return "".join(x["uri"].split("#",1)[0]+"#"+label+"\n" for x in items)
+    atomic_write(OUT/"SAMSON_GLOBAL.txt",candidate_emit(candidates,"КАНДИДАТ-ОЖИДАЕТ-ПРОВЕРКИ"))
+    atomic_write(OUT/"SAMSON_TEST.txt",candidate_emit([parse_uri(x) for x in pending if parse_uri(x)],"ТЕСТОВЫЙ-КАНДИДАТ"))
+    for category in ("SAMSON_GPT","SAMSON_GEMINI","SAMSON_YOUTUBE","SAMSON_TELEGRAM"):
+        atomic_write(OUT/f"{category}.txt",candidate_emit(candidates,"КАНДИДАТ-ДЛЯ-ПРОВЕРКИ-СЕРВИСА"))
+
+    def metric(proof,key,default=None):
+        try: return float(proof.get(key))
+        except (TypeError,ValueError): return default
+    by_ping=sorted([(i,p) for i,p in ranked if metric(p,"latency_ms") is not None and metric(p,"latency_ms")>0],key=lambda x:metric(x[1],"latency_ms"))
+    by_stability=sorted([(i,p) for i,p in ranked if metric(p,"success_rate") is not None and int(p.get("sample_count",0) or 0)>=5],key=lambda x:(-metric(x[1],"success_rate"),metric(x[1],"latency_ms",999999)))
+    by_speed=sorted([(i,p) for i,p in ranked if metric(p,"download_mbps") is not None],key=lambda x:-metric(x[1],"download_mbps"))
+    by_premium=sorted(ranked,key=lambda x:(-metric(x[1],"success_rate",0),metric(x[1],"latency_ms",999999),-metric(x[1],"download_mbps",0)))
+    def ranked_emit(pairs, limit, title):
+        out=[]
+        for item,proof in pairs[:limit]:
+            country=safe_label(proof.get("country","НЕИЗВЕСТНО"))
+            region=safe_label(proof.get("region","НЕИЗВЕСТНО"))
+            ping=metric(proof,"latency_ms")
+            speed=metric(proof,"download_mbps")
+            tags=(f"-ЗАДЕРЖКА-{int(ping)}МС" if ping and ping>0 else "")+(f"-СКОРОСТЬ-{speed:g}МБИТ" if speed is not None and speed>=0 else "")
+            out.append((f"{title}-{country}-{region}{tags}-ПРОВЕРЕНО",item["uri"]))
+        return emit(out)
+    atomic_write(OUT/"SAMSON_TOP10.txt",ranked_emit(by_ping,10,"SAMSON-ТОП10"))
+    atomic_write(OUT/"SAMSON_TOP20.txt",ranked_emit(by_ping,20,"SAMSON-ТОП20"))
+    atomic_write(OUT/"SAMSON_TOP30.txt",ranked_emit(by_ping,30,"SAMSON-ТОП30"))
+    atomic_write(OUT/"SAMSON_FAST.txt",ranked_emit(by_ping,100,"SAMSON-БЫСТРЫЕ"))
+    atomic_write(OUT/"SAMSON_STABLE.txt",ranked_emit(by_stability,100,"SAMSON-СТАБИЛЬНЫЕ"))
+    atomic_write(OUT/"SAMSON_SPEED.txt",ranked_emit(by_speed,100,"SAMSON-СКОРОСТНЫЕ"))
+    atomic_write(OUT/"SAMSON_PREMIUM.txt",ranked_emit(by_premium,50,"SAMSON-ПРЕМИУМ"))
+
+    # WHITE — это правила CIDR/SNI, а не список VPN-серверов.
+    rules=[]
+    for source_name in ("WHITE-CIDR-RU-all.txt","WHITE-CIDR-RU-checked.txt","WHITE-SNI-RU-all.txt"):
+        source_path=RAW/source_name
+        if source_path.exists():
+            rules.append(f"# ИСТОЧНИК: {source_name}")
+            rules.extend(line.strip() for line in source_path.read_text(encoding="utf-8",errors="replace").splitlines() if line.strip() and not line.lstrip().startswith("#"))
+    atomic_write(OUT/"SAMSON_WHITELIST.txt","\n".join(rules)+"\n" if rules else "# ПРАВИЛА ПОКА НЕ ЗАГРУЖЕНЫ\n")
+    atomic_write(OUT/"SAMSON_WHITELIST_RULES.txt","\n".join(rules)+"\n" if rules else "# ПРАВИЛА ПОКА НЕ ЗАГРУЖЕНЫ\n")
     atomic_write(OUT/"PENDING.txt","".join(x.split("#",1)[0]+"\n" for x in pending))
     atomic_write(OUT/"RETAINED.txt",emit(retained))
-    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","generated_at":now(),"sources_ok":source_count,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{k:len(v) for k,v in categorized.items()},"policy":"fail-closed; proof required","statuses":list(STATUSES)}
+    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","generated_at":now(),"sources_ok":source_count,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{**{k:len(v) for k,v in categorized.items()},"SAMSON_GLOBAL":len(candidates),"SAMSON_TEST":len(pending),"SAMSON_TOP10":min(10,len(by_ping)),"SAMSON_TOP20":min(20,len(by_ping)),"SAMSON_TOP30":min(30,len(by_ping)),"SAMSON_FAST":min(100,len(by_ping)),"SAMSON_STABLE":min(100,len(by_stability)),"SAMSON_SPEED":min(100,len(by_speed)),"SAMSON_PREMIUM":min(50,len(by_premium)),"SAMSON_GPT":len(candidates),"SAMSON_GEMINI":len(candidates),"SAMSON_YOUTUBE":len(candidates),"SAMSON_TELEGRAM":len(candidates)},"policy":"verified rankings require evidence; candidate pools are explicitly unverified","statuses":list(STATUSES)}
     atomic_write(OUT/"manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
     atomic_write(OUT/"registry.json",json.dumps(rows,ensure_ascii=False,indent=2)+"\n")
     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
