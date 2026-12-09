@@ -1,6 +1,12 @@
 name: SAMSON_GLOBAL — безопасное обновление каждые 2 часа
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - "config/**"
+      - ".github/workflows/publish.yml"
   schedule:
     - cron: "11 */2 * * *"
 permissions:
