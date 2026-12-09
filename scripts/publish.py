@@ -102,7 +102,7 @@ def main():
         print(str(e),file=sys.stderr)
         return 2
     proofs=load_proofs()
-    live=[]; pending=[]; categorized={c:[] for c in CATEGORIES}
+    live=[]; pending=[]; retained=[]; categorized={c:[] for c in CATEGORIES}
     rows=[]
     # Keep last known-good entries if a source drops them or evidence expires.
     previous={}
@@ -143,8 +143,8 @@ def main():
         parsed=parse_uri(old_line)
         if parsed:
             name=old_line.split("#",1)[1] if "#" in old_line else "SAMSON_PUBLIC-НЕИЗВЕСТНО-НЕИЗВЕСТНО-НЕИЗВЕСТНО-ПРОВЕРЕНО"
-            live.append((name,old_line))
-            rows.append({k:v for k,v in parsed.items() if k!="uri"} | {"status":"ПРОВЕРЕНО","retained_last_known_good":True,"categories":[]})
+            retained.append((name,old_line))
+            rows.append({k:v for k,v in parsed.items() if k!="uri"} | {"status":"УСТАРЕЛО","retained_last_known_good":True,"categories":[]})
     # Deterministic outputs. The live list is proof-gated; candidates never leak into it.
     def emit(items): return "".join(uri.split("#",1)[0]+"#"+name.replace(" ","%20")+"\n" for name,uri in items)
     OUT.mkdir(parents=True,exist_ok=True)
@@ -153,6 +153,7 @@ def main():
     for category in CATEGORIES:
         atomic_write(OUT/f"{category}.txt",emit(categorized[category]))
     atomic_write(OUT/"PENDING.txt","".join(x.split("#",1)[0]+"\n" for x in pending))
+    atomic_write(OUT/"RETAINED.txt",emit(retained))
     manifest={"brand":"SAMSON VPN | GLOBAL MASTER","generated_at":now(),"sources_ok":source_count,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{k:len(v) for k,v in categorized.items()},"policy":"fail-closed; proof required","statuses":list(STATUSES)}
     atomic_write(OUT/"manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
     atomic_write(OUT/"registry.json",json.dumps(rows,ensure_ascii=False,indent=2)+"\n")
