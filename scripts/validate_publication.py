@@ -5,7 +5,10 @@ from __future__ import annotations
 import json
 import re
 import sys
+import struct
 from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 from scripts.publish import parse_uri, subscription_url
 
@@ -82,8 +85,13 @@ def validate() -> list[str]:
             errors.append(f"{name}: subscription, PNG, SVG or QR document is missing")
             continue
         try:
-            if png.read_bytes()[:8] != PNG_SIGNATURE or png.stat().st_size < 1024:
+            png_bytes = png.read_bytes()
+            if png_bytes[:8] != PNG_SIGNATURE or png.stat().st_size < 1024:
                 errors.append(f"{name}: invalid or undersized PNG")
+            elif len(png_bytes) >= 24:
+                width, height = struct.unpack(">II", png_bytes[16:24])
+                if width < 600 or height < 600:
+                    errors.append(f"{name}: PNG resolution is below 600x600")
             svg_text = svg.read_text(encoding="utf-8")
             if "<svg" not in svg_text:
                 errors.append(f"{name}: invalid SVG")
@@ -91,6 +99,11 @@ def validate() -> list[str]:
             expected_url = subscription_url(name)
             if expected_url not in document:
                 errors.append(f"{name}: QR URL label does not match the canonical public URL")
+            request = Request(expected_url, method="HEAD", headers={"User-Agent": "SAMSON_GLOBAL-Publication-Validator/1.0"})
+            with urlopen(request, timeout=12) as response:
+                final_url = urlsplit(response.geturl())
+                if response.status != 200 or final_url.scheme != "https" or final_url.hostname != "raw.githubusercontent.com":
+                    errors.append(f"{name}: public subscription URL is not reachable over HTTPS")
             if f"images/{name}.png" not in document or f"images/{name}.svg" not in document:
                 errors.append(f"{name}: QR image links are incomplete")
         except (OSError, UnicodeDecodeError, ValueError):
