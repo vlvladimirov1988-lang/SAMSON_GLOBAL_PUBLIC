@@ -1,0 +1,47 @@
+{
+  "brand": "SAMSON_GLOBAL",
+  "version": "3.0",
+  "categories": [
+    "SAMSON_GEMINI",
+    "SAMSON_GPT",
+    "SAMSON_YOUTUBE",
+    "SAMSON_TELEGRAM",
+    "SAMSON_WHITELIST",
+    "SAMSON_PUBLIC"
+  ],
+  "operators": [
+    "БИЛАЙН",
+    "МТС",
+    "МЕГАФОН",
+    "ТЕЛЕ2",
+    "НЕИЗВЕСТНО"
+  ],
+  "statuses": [
+    "ПРОВЕРЕНО",
+    "ИСТОЧНИК ДОСТУПЕН",
+    "ОЖИДАЕТ ПРОВЕРКИ",
+    "НЕ РАБОТАЕТ",
+    "ДУБЛИКАТ",
+    "ОШИБКА ИСТОЧНИКА",
+    "ЗАПРЕЩЕНО ИСТОЧНИКОМ",
+    "УСТАРЕЛО"
+  ],
+  "publish_only_verified": true,
+  "schedule_hours": 2,
+  "source_failure_keeps_previous_raw": true,
+  "service_category_requires_route_policy_proof": true,
+  "geo_requires_independent_ip_verification": true,
+  "operator_requires_independent_evidence": true,
+  "verified_record_required_fields": [
+    "fingerprint",
+    "status",
+    "vpn_connected",
+    "traffic_confirmed",
+    "egress_ip_verified",
+    "country_verified",
+    "tested_at",
+    "expires_at",
+    "evidence"
+  ],
+  "verification_ttl_hours": 24
+}
