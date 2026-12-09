@@ -7,6 +7,14 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from scripts.publish import fetch, generate_qr, parse_uri, proof_is_valid, subscription_url, QR_BORDER, QR_ERROR_CORRECTION
+from scripts.validate_publication import SUBSCRIPTIONS
+
+
+class PublicationCatalogTests(unittest.TestCase):
+    def test_ios_and_android_are_included_in_publication_validation(self):
+        self.assertIn("SAMSON_IOS", SUBSCRIPTIONS)
+        self.assertIn("SAMSON_ANDROID", SUBSCRIPTIONS)
+        self.assertEqual(len(SUBSCRIPTIONS), 25)
 
 
 class ParseUriTests(unittest.TestCase):
