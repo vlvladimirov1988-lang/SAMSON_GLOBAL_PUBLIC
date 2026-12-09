@@ -97,7 +97,7 @@ jobs:
       - name: Generate subscriptions and QR
         run: python scripts/publish.py
       - name: Validate generated public outputs
-        run: python scripts/validate_publication.py
+        run: python -m scripts.validate_publication
       - name: Commit only validated public outputs
         run: |
           git config user.name "SAMSON_GLOBAL"
