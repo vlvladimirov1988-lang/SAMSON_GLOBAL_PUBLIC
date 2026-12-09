@@ -1,4 +1,5 @@
 name: SAMSON_GLOBAL — проверка и автообновление
+# Scheduled candidate refresh is gated by the full validation matrix.
 
 on:
   pull_request:
