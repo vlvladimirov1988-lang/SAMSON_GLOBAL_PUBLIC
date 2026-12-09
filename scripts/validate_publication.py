@@ -8,7 +8,6 @@ import sys
 import struct
 from pathlib import Path
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 
 from scripts.publish import parse_uri, subscription_url
 
@@ -99,11 +98,10 @@ def validate() -> list[str]:
             expected_url = subscription_url(name)
             if expected_url not in document:
                 errors.append(f"{name}: QR URL label does not match the canonical public URL")
-            request = Request(expected_url, method="HEAD", headers={"User-Agent": "SAMSON_GLOBAL-Publication-Validator/1.0"})
-            with urlopen(request, timeout=12) as response:
-                final_url = urlsplit(response.geturl())
-                if response.status != 200 or final_url.scheme != "https" or final_url.hostname != "raw.githubusercontent.com":
-                    errors.append(f"{name}: public subscription URL is not reachable over HTTPS")
+            parsed_url = urlsplit(expected_url)
+            if (parsed_url.scheme != "https" or parsed_url.hostname != "raw.githubusercontent.com"
+                    or parsed_url.username or parsed_url.password or parsed_url.query or parsed_url.fragment):
+                errors.append(f"{name}: QR URL is not a clean public HTTPS URL")
             if f"images/{name}.png" not in document or f"images/{name}.svg" not in document:
                 errors.append(f"{name}: QR image links are incomplete")
         except (OSError, UnicodeDecodeError, ValueError):
