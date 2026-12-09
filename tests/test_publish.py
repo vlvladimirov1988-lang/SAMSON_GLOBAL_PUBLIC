@@ -46,6 +46,14 @@ class ParseUriTests(unittest.TestCase):
     def test_shadowsocks_requires_valid_endpoint(self):
         self.assertIsNone(parse_uri("ss://example.com"))
 
+    def test_shadowsocks_legacy_base64_endpoint(self):
+        payload = base64.urlsafe_b64encode(
+            b"aes-256-gcm:password@edge.example:8388"
+        ).decode().rstrip("=")
+        item = parse_uri("ss://" + payload)
+        self.assertEqual(item["host"], "edge.example")
+        self.assertEqual(item["protocol"], "SS")
+
     def test_shadowsocksr_decodes_endpoint(self):
         payload = base64.urlsafe_b64encode(
             b"edge.example:8388:origin:aes-256-cfb:plain:password/"
