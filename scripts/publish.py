@@ -303,6 +303,11 @@ def main():
         return "".join(x["uri"].split("#",1)[0]+"#"+label+"\n" for x in items)
     atomic_write(OUT/"SAMSON_GLOBAL.txt",candidate_emit(candidates,"КАНДИДАТ-ОЖИДАЕТ-ПРОВЕРКИ"))
     atomic_write(OUT/"SAMSON_TEST.txt",candidate_emit([parse_uri(x) for x in pending if parse_uri(x)],"ТЕСТОВЫЙ-КАНДИДАТ"))
+    # Protocol-specific candidate inventories; not proof-gated live subscriptions.
+    protocol_map = {"SAMSON_VLESS":{"VLESS"},"SAMSON_VMESS":{"VMESS"},"SAMSON_TROJAN":{"TROJAN"},"SAMSON_SHADOWSOCKS":{"SS","SSR"},"SAMSON_HYSTERIA2":{"HYSTERIA2","HY2"},"SAMSON_TUIC":{"TUIC"}}
+    for category, protocols in protocol_map.items():
+        subset = [item for item in candidates if item["protocol"] in protocols]
+        atomic_write(OUT/f"{category}.txt",candidate_emit(subset,"КАНДИДАТ-ПО-ПРОТОКОЛУ"))
     for category in ("SAMSON_GPT","SAMSON_GEMINI","SAMSON_YOUTUBE","SAMSON_TELEGRAM"):
         atomic_write(OUT/f"{category}.txt",candidate_emit(candidates,"КАНДИДАТ-ДЛЯ-ПРОВЕРКИ-СЕРВИСА"))
     # Platform lists are import-oriented candidate pools, not proof of client compatibility.
