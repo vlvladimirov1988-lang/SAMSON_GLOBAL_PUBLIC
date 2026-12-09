@@ -198,6 +198,28 @@ def subscription_url(name):
             or parsed.path != expected_path):
         raise ValueError("subscription URL is not a credential-free public URL")
     return url
+QR_ERROR_CORRECTION = qrcode.constants.ERROR_CORRECT_H
+QR_BOX_SIZE = 16
+QR_BORDER = 4
+
+def generate_qr(url, png_path, svg_path):
+    """Generate identical high-correction QR payloads as print-ready PNG and SVG."""
+    parsed = urlsplit(url)
+    if (parsed.scheme != "https" or parsed.hostname != "raw.githubusercontent.com"
+            or parsed.username or parsed.password or parsed.query or parsed.fragment):
+        raise ValueError("QR payload must be a credential-free public HTTPS URL")
+    code = qrcode.QRCode(
+        version=None,
+        error_correction=QR_ERROR_CORRECTION,
+        box_size=QR_BOX_SIZE,
+        border=QR_BORDER,
+    )
+    code.add_data(url)
+    code.make(fit=True)
+    code.make_image(fill_color="#060B16", back_color="#FFFFFF").save(png_path)
+    code.make_image(image_factory=SvgPathImage, fill_color="#060B16", back_color="#FFFFFF").save(svg_path)
+
+
 def main():
     policy=read_json(POLICY,{})
     try: candidates,source_count,source_hashes=load_candidates()
@@ -366,12 +388,8 @@ def main():
     for sub_name in subscription_names:
         sub_url = subscription_url(sub_name)
         qr_path = image_root / f"{sub_name}.png"
-        code = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=16, border=4)
-        code.add_data(sub_url)
-        code.make(fit=True)
-        code.make_image(fill_color="#060B16", back_color="#FFFFFF").save(qr_path)
         svg_path = image_root / f"{sub_name}.svg"
-        code.make_image(image_factory=SvgPathImage, fill_color="#060B16", back_color="#FFFFFF").save(svg_path)
+        generate_qr(sub_url, qr_path, svg_path)
         sub_path = OUT / f"{sub_name}.txt"
         subscription_sha256 = hashlib.sha256(sub_path.read_bytes()).hexdigest() if sub_path.exists() else "EMPTY"
         count = sum(1 for line in sub_path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")) if sub_path.exists() else 0
