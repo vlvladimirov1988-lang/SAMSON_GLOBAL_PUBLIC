@@ -10,9 +10,13 @@ import struct
 from pathlib import Path
 from urllib.parse import urlsplit
 
+ROOT = Path(__file__).resolve().parents[1]
+# Support direct execution (python scripts/validate_publication.py) as well as imports in tests.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from scripts.publish import parse_uri, subscription_url
 
-ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "published"
 QR_ROOT = ROOT / "docs" / "QR"
 IMAGE_ROOT = QR_ROOT / "images"
