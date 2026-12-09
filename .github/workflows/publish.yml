@@ -96,7 +96,7 @@ jobs:
         run: python -m pip install --disable-pip-version-check --no-input -r requirements.txt
       - name: Generate subscriptions and QR
         run: python scripts/publish.py
-      - name: Validate staged public outputs
+      - name: Validate generated public outputs
         run: python scripts/validate_publication.py
       - name: Commit only validated public outputs
         run: |
