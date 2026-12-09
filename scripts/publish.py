@@ -24,7 +24,7 @@ SOURCES = [
  "WHITE-CIDR-RU-all.txt", "WHITE-CIDR-RU-checked.txt", "WHITE-SNI-RU-all.txt"
 ]
 PREFIXES = ("vless://","vmess://","trojan://","ss://","ssr://","hysteria2://","hy2://","tuic://")
-CATEGORIES = ("SAMSON_PUBLIC","SAMSON_LOW_PING","SAMSON_FAST","SAMSON_STABLE","SAMSON_SPEED","SAMSON_MOBILE","SAMSON_BACKUP","SAMSON_VLESS","SAMSON_VMESS","SAMSON_TROJAN","SAMSON_SHADOWSOCKS","SAMSON_HYSTERIA2","SAMSON_TUIC")
+CATEGORIES = ("SAMSON_PUBLIC","SAMSON_LOW_PING","SAMSON_FAST","SAMSON_STABLE","SAMSON_SPEED","SAMSON_MOBILE","SAMSON_BACKUP","SAMSON_IOS","SAMSON_ANDROID","SAMSON_VLESS","SAMSON_VMESS","SAMSON_TROJAN","SAMSON_SHADOWSOCKS","SAMSON_HYSTERIA2","SAMSON_TUIC")
 STATUSES = ("ПРОВЕРЕНО","ИСТОЧНИК ДОСТУПЕН","ОЖИДАЕТ ПРОВЕРКИ","НЕ РАБОТАЕТ","ДУБЛИКАТ","ОШИБКА ИСТОЧНИКА","ЗАПРЕЩЕНО ИСТОЧНИКОМ","УСТАРЕЛО")
 OPERATORS = ("БИЛАЙН","МТС","МЕГАФОН","ТЕЛЕ2","НЕИЗВЕСТНО")
 def now(): return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -305,6 +305,9 @@ def main():
     atomic_write(OUT/"SAMSON_TEST.txt",candidate_emit([parse_uri(x) for x in pending if parse_uri(x)],"ТЕСТОВЫЙ-КАНДИДАТ"))
     for category in ("SAMSON_GPT","SAMSON_GEMINI","SAMSON_YOUTUBE","SAMSON_TELEGRAM"):
         atomic_write(OUT/f"{category}.txt",candidate_emit(candidates,"КАНДИДАТ-ДЛЯ-ПРОВЕРКИ-СЕРВИСА"))
+    # Platform lists are import-oriented candidate pools, not proof of client compatibility.
+    for category in ("SAMSON_IOS","SAMSON_ANDROID"):
+        atomic_write(OUT/f"{category}.txt",candidate_emit(candidates,"КАНДИДАТ-ДЛЯ-ПРОВЕРКИ-КЛИЕНТА"))
 
     def metric(proof,key,default=None):
         try: return float(proof.get(key))
@@ -342,7 +345,7 @@ def main():
     atomic_write(OUT/"SAMSON_WHITELIST_RULES.txt","\n".join(rules)+"\n" if rules else "# ПРАВИЛА ПОКА НЕ ЗАГРУЖЕНЫ\n")
     atomic_write(OUT/"PENDING.txt","".join(x.split("#",1)[0]+"\n" for x in pending))
     atomic_write(OUT/"RETAINED.txt",emit(retained))
-    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","policy_version":policy.get("version","unknown"),"generated_at":now(),"sources_ok":source_count,"source_sha256":source_hashes,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{**{k:len(v) for k,v in categorized.items()},"SAMSON_GLOBAL":len(candidates),"SAMSON_TEST":len(pending),"SAMSON_TOP10":min(10,len(by_ping)),"SAMSON_TOP20":min(20,len(by_ping)),"SAMSON_TOP30":min(30,len(by_ping)),"SAMSON_FAST":min(100,len(by_ping)),"SAMSON_STABLE":min(100,len(by_stability)),"SAMSON_SPEED":min(100,len(by_speed)),"SAMSON_PREMIUM":min(50,len(by_premium)),"SAMSON_GPT":len(candidates),"SAMSON_GEMINI":len(candidates),"SAMSON_YOUTUBE":len(candidates),"SAMSON_TELEGRAM":len(candidates)},"policy":"verified rankings require evidence; candidate pools are explicitly unverified","statuses":list(STATUSES)}
+    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","policy_version":policy.get("version","unknown"),"generated_at":now(),"sources_ok":source_count,"source_sha256":source_hashes,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{**{k:len(v) for k,v in categorized.items()},"SAMSON_GLOBAL":len(candidates),"SAMSON_IOS":len(candidates),"SAMSON_ANDROID":len(candidates),"SAMSON_TEST":len(pending),"SAMSON_TOP10":min(10,len(by_ping)),"SAMSON_TOP20":min(20,len(by_ping)),"SAMSON_TOP30":min(30,len(by_ping)),"SAMSON_FAST":min(100,len(by_ping)),"SAMSON_STABLE":min(100,len(by_stability)),"SAMSON_SPEED":min(100,len(by_speed)),"SAMSON_PREMIUM":min(50,len(by_premium)),"SAMSON_GPT":len(candidates),"SAMSON_GEMINI":len(candidates),"SAMSON_YOUTUBE":len(candidates),"SAMSON_TELEGRAM":len(candidates)},"policy":"verified rankings require evidence; candidate pools are explicitly unverified","statuses":list(STATUSES)}
     previous_manifest = read_json(OUT / "manifest.json", {})
     comparable = dict(manifest)
     previous_comparable = dict(previous_manifest) if isinstance(previous_manifest, dict) else {}
@@ -352,7 +355,7 @@ def main():
         manifest["generated_at"] = previous_manifest["generated_at"]
     # Один документ на одну подписку: внутри ссылка на TXT-файл и ровно один QR-код.
     subscription_names = [
-        "SAMSON_GLOBAL", "SAMSON_TOP10", "SAMSON_TOP20", "SAMSON_TOP30",
+        "SAMSON_GLOBAL", "SAMSON_IOS", "SAMSON_ANDROID", "SAMSON_TOP10", "SAMSON_TOP20", "SAMSON_TOP30",
         "SAMSON_FAST", "SAMSON_STABLE", "SAMSON_PREMIUM", "SAMSON_GPT",
         "SAMSON_GEMINI", "SAMSON_YOUTUBE", "SAMSON_TELEGRAM", "SAMSON_TEST",
         "SAMSON_PUBLIC", "SAMSON_LOW_PING", "SAMSON_SPEED", "SAMSON_MOBILE",
@@ -361,6 +364,8 @@ def main():
     ]
     descriptions = {
         "SAMSON_GLOBAL": "Все уникальные собранные конфигурации; кандидаты, не гарантия работы.",
+        "SAMSON_IOS": "Кандидатный список для импорта в VPN-клиенты iOS; совместимость зависит от приложения и версии.",
+        "SAMSON_ANDROID": "Кандидатный список для импорта в VPN-клиенты Android; совместимость зависит от приложения и версии.",
         "SAMSON_TOP10": "10 лучших узлов по измеренной задержке среди подтверждённых.",
         "SAMSON_TOP20": "20 лучших узлов по измеренной задержке среди подтверждённых.",
         "SAMSON_TOP30": "30 лучших узлов по измеренной задержке среди подтверждённых.",
