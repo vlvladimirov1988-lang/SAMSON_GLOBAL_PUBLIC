@@ -1,0 +1,72 @@
+import base64
+import json
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from scripts.publish import parse_uri, proof_is_valid
+
+
+class ParseUriTests(unittest.TestCase):
+    def test_vless_host_and_fingerprint(self):
+        item = parse_uri("vless://11111111-1111-4111-8111-111111111111@example.com:443?security=tls#node")
+        self.assertEqual(item["protocol"], "VLESS")
+        self.assertEqual(item["host"], "example.com")
+        self.assertEqual(len(item["fingerprint"]), 64)
+
+    def test_vmess_host(self):
+        payload = base64.b64encode(json.dumps({"add": "edge.example", "port": "443"}).encode()).decode()
+        item = parse_uri("vmess://" + payload)
+        self.assertEqual(item["protocol"], "VMESS")
+        self.assertEqual(item["host"], "edge.example")
+
+    def test_non_configuration_lines_are_ignored(self):
+        self.assertIsNone(parse_uri(""))
+        self.assertIsNone(parse_uri("# comment"))
+        self.assertIsNone(parse_uri("not-a-vpn-uri"))
+
+
+class ProofValidationTests(unittest.TestCase):
+    def setUp(self):
+        now = datetime.now(timezone.utc)
+        self.item = {"fingerprint": "a" * 64}
+        self.proof = {
+            "fingerprint": self.item["fingerprint"],
+            "status": "ПРОВЕРЕНО",
+            "vpn_connected": True,
+            "traffic_confirmed": True,
+            "egress_ip_verified": True,
+            "country_verified": True,
+            "tested_at": (now - timedelta(hours=1)).isoformat(),
+            "expires_at": (now + timedelta(hours=1)).isoformat(),
+            "evidence": "test-run-id-12345",
+        }
+
+    def test_valid_proof_is_accepted(self):
+        self.assertTrue(proof_is_valid(self.proof, self.item, 24))
+
+    def test_string_true_is_not_accepted_as_boolean_proof(self):
+        self.proof["vpn_connected"] = "true"
+        self.assertFalse(proof_is_valid(self.proof, self.item, 24))
+
+    def test_expired_proof_is_rejected(self):
+        self.proof["expires_at"] = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+        self.assertFalse(proof_is_valid(self.proof, self.item, 24))
+
+    def test_ttl_longer_than_policy_is_rejected(self):
+        now = datetime.now(timezone.utc)
+        self.proof["tested_at"] = (now - timedelta(hours=2)).isoformat()
+        self.proof["expires_at"] = (now + timedelta(hours=1)).isoformat()
+        self.assertFalse(proof_is_valid(self.proof, self.item, 1))
+
+    def test_future_test_timestamp_is_rejected(self):
+        now = datetime.now(timezone.utc)
+        self.proof["tested_at"] = (now + timedelta(minutes=2)).isoformat()
+        self.assertFalse(proof_is_valid(self.proof, self.item, 24))
+
+    def test_timezone_naive_timestamps_are_rejected(self):
+        self.proof["tested_at"] = "2026-12-09T08:00:00"
+        self.assertFalse(proof_is_valid(self.proof, self.item, 24))
+
+
+if __name__ == "__main__":
+    unittest.main()
