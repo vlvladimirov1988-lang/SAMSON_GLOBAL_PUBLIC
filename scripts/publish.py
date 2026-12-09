@@ -2,6 +2,7 @@
 """SAMSON_GLOBAL publication pipeline. Fail closed: only independently verified nodes go live."""
 from __future__ import annotations
 import base64, hashlib, json, os, re, sys, time
+import qrcode
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -216,6 +217,76 @@ def main():
     atomic_write(OUT/"PENDING.txt","".join(x.split("#",1)[0]+"\n" for x in pending))
     atomic_write(OUT/"RETAINED.txt",emit(retained))
     manifest={"brand":"SAMSON VPN | GLOBAL MASTER","generated_at":now(),"sources_ok":source_count,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{**{k:len(v) for k,v in categorized.items()},"SAMSON_GLOBAL":len(candidates),"SAMSON_TEST":len(pending),"SAMSON_TOP10":min(10,len(by_ping)),"SAMSON_TOP20":min(20,len(by_ping)),"SAMSON_TOP30":min(30,len(by_ping)),"SAMSON_FAST":min(100,len(by_ping)),"SAMSON_STABLE":min(100,len(by_stability)),"SAMSON_SPEED":min(100,len(by_speed)),"SAMSON_PREMIUM":min(50,len(by_premium)),"SAMSON_GPT":len(candidates),"SAMSON_GEMINI":len(candidates),"SAMSON_YOUTUBE":len(candidates),"SAMSON_TELEGRAM":len(candidates)},"policy":"verified rankings require evidence; candidate pools are explicitly unverified","statuses":list(STATUSES)}
+    # Один документ на одну подписку: внутри ссылка на TXT-файл и ровно один QR-код.
+    subscription_names = [
+        "SAMSON_GLOBAL", "SAMSON_TOP10", "SAMSON_TOP20", "SAMSON_TOP30",
+        "SAMSON_FAST", "SAMSON_STABLE", "SAMSON_PREMIUM", "SAMSON_GPT",
+        "SAMSON_GEMINI", "SAMSON_YOUTUBE", "SAMSON_TELEGRAM", "SAMSON_TEST",
+        "SAMSON_PUBLIC", "SAMSON_LOW_PING", "SAMSON_SPEED", "SAMSON_MOBILE",
+        "SAMSON_BACKUP", "SAMSON_VLESS", "SAMSON_VMESS", "SAMSON_TROJAN",
+        "SAMSON_SHADOWSOCKS", "SAMSON_HYSTERIA2", "SAMSON_TUIC"
+    ]
+    descriptions = {
+        "SAMSON_GLOBAL": "Все уникальные собранные конфигурации; кандидаты, не гарантия работы.",
+        "SAMSON_TOP10": "10 лучших узлов по измеренной задержке среди подтверждённых.",
+        "SAMSON_TOP20": "20 лучших узлов по измеренной задержке среди подтверждённых.",
+        "SAMSON_TOP30": "30 лучших узлов по измеренной задержке среди подтверждённых.",
+        "SAMSON_FAST": "До 100 подтверждённых узлов с наименьшей измеренной задержкой.",
+        "SAMSON_STABLE": "До 100 узлов с лучшими показателями стабильности по серии проверок.",
+        "SAMSON_PREMIUM": "До 50 лучших подтверждённых узлов по совокупному рейтингу.",
+        "SAMSON_GPT": "Кандидаты для отдельной проверки доступа к ChatGPT.",
+        "SAMSON_GEMINI": "Кандидаты для отдельной проверки доступа к Google Gemini.",
+        "SAMSON_YOUTUBE": "Кандидаты для отдельной проверки доступа к YouTube.",
+        "SAMSON_TELEGRAM": "Кандидаты для отдельной проверки доступа к Telegram.",
+        "SAMSON_TEST": "Конфигурации, ожидающие проверки.",
+        "SAMSON_PUBLIC": "Узлы с подтверждённым VPN-подключением, трафиком и внешним IP.",
+        "SAMSON_LOW_PING": "Подтверждённые узлы с измеренной задержкой не выше 80 мс.",
+        "SAMSON_SPEED": "До 100 подтверждённых узлов с наибольшей измеренной скоростью.",
+        "SAMSON_MOBILE": "Узлы с отдельно подтверждённой работой на мобильной сети.",
+        "SAMSON_BACKUP": "Узлы с подтверждённой ролью резервного подключения.",
+        "SAMSON_VLESS": "Конфигурации протокола VLESS.",
+        "SAMSON_VMESS": "Конфигурации протокола VMess.",
+        "SAMSON_TROJAN": "Конфигурации протокола Trojan.",
+        "SAMSON_SHADOWSOCKS": "Конфигурации Shadowsocks и SSR.",
+        "SAMSON_HYSTERIA2": "Конфигурации протокола Hysteria2.",
+        "SAMSON_TUIC": "Конфигурации протокола TUIC."
+    }
+    qr_root = ROOT / "docs" / "QR"
+    image_root = qr_root / "images"
+    image_root.mkdir(parents=True, exist_ok=True)
+    for sub_name in subscription_names:
+        sub_url = f"https://raw.githubusercontent.com/vlvladimirov1988-lang/SAMSON_GLOBAL_PUBLIC/main/data/published/{sub_name}.txt"
+        qr_path = image_root / f"{sub_name}.png"
+        code = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=4)
+        code.add_data(sub_url)
+        code.make(fit=True)
+        code.make_image(fill_color="black", back_color="white").save(qr_path)
+        sub_path = OUT / f"{sub_name}.txt"
+        count = sum(1 for line in sub_path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")) if sub_path.exists() else 0
+        doc = f"""# {sub_name}
+
+**Назначение:** {descriptions[sub_name]}
+
+![Единственный QR-код подписки {sub_name}](images/{sub_name}.png)
+
+**Файл подписки:** [Открыть или скачать {sub_name}.txt]({sub_url})
+
+**Записей в последней публикации:** {count}
+
+## Добавление в приложение
+1. Откройте VPN-приложение.
+2. Нажмите **«+» → «QR-код»**.
+3. Отсканируйте QR-код выше и подтвердите импорт.
+
+QR-код ведёт прямо на файл этой подписки. Если приложение не поддерживает импорт по QR, откройте ссылку на TXT-файл выше и добавьте подписку по URL.
+
+**Важно:** QR-код один и относится только к этой категории. Количество записей не означает, что все узлы проверены; статус определяется назначением подборки и текущим манифестом.
+
+---
+**SAMSON VPN | GLOBAL MASTER** · ONE DATABASE. ALL CONNECTIONS.
+"""
+        atomic_write(qr_root / f"{sub_name}.md", doc)
+    atomic_write(qr_root / "README.md", "# Подписки SAMSON — файл и QR\n\nКаждый документ содержит один QR-код и прямую ссылку на соответствующий TXT-файл. Выбирайте документ нужной категории.\n\n" + "".join(f"- [{name}]({name}.md)\n" for name in subscription_names))
     atomic_write(OUT/"manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
     atomic_write(OUT/"registry.json",json.dumps(rows,ensure_ascii=False,indent=2)+"\n")
     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
