@@ -88,11 +88,31 @@ def parse_uri(line):
             port = int(obj.get("port", 0))
             if not host or not 1 <= port <= 65535:
                 return None
-        elif scheme in ("ss", "ssr"):
-            # These formats permit base64-encoded authority; retain their native URI.
-            if not tail or any(char.isspace() for char in tail):
+        elif scheme == "ss":
+            if any(char.isspace() for char in tail):
                 return None
-            host = ""
+            parsed = urlsplit(s)
+            if parsed.hostname:
+                host, port = parsed.hostname, parsed.port
+            else:
+                encoded = tail.split("?", 1)[0]
+                padded = encoded + "=" * ((4 - len(encoded) % 4) % 4)
+                decoded = base64.b64decode(padded, altchars=b"-_", validate=True).decode("utf-8")
+                authority = decoded.rsplit("@", 1)[-1]
+                parsed = urlsplit("//" + authority)
+                host, port = parsed.hostname or "", parsed.port
+            if not host or port is None or not 1 <= port <= 65535:
+                return None
+        elif scheme == "ssr":
+            encoded = tail.split("?", 1)[0]
+            padded = encoded + "=" * ((4 - len(encoded) % 4) % 4)
+            decoded = base64.b64decode(padded, altchars=b"-_", validate=True).decode("utf-8")
+            parts = decoded.split(":")
+            if len(parts) < 6:
+                return None
+            host, port = parts[0].strip("[]"), int(parts[1])
+            if not host or not 1 <= port <= 65535:
+                return None
         else:
             parsed = urlsplit(s)
             host = parsed.hostname or ""
