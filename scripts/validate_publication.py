@@ -2,6 +2,7 @@
 """Fail-closed validation of public subscription files and generated QR documents."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -68,10 +69,12 @@ def validate() -> list[str]:
             errors.append(f"{json_path.name}: unreadable or invalid JSON")
 
     manifest_path = OUT / "manifest.json"
+    manifest = {}
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         if not isinstance(manifest, dict) or not isinstance(manifest.get("categories"), dict):
             errors.append("manifest.json: invalid structure")
+            manifest = {}
     except (OSError, json.JSONDecodeError):
         errors.append("manifest.json: missing or invalid JSON")
 
@@ -98,6 +101,12 @@ def validate() -> list[str]:
             expected_url = subscription_url(name)
             if expected_url not in document:
                 errors.append(f"{name}: QR URL label does not match the canonical public URL")
+            expected_hash = hashlib.sha256(txt.read_bytes()).hexdigest()
+            if f"SHA-256 файла подписки: `{expected_hash}`" not in document:
+                errors.append(f"{name}: subscription SHA-256 metadata does not match the TXT file")
+            policy_version = str(manifest.get("policy_version", "unknown"))
+            if f"Версия политики:** {policy_version}" not in document:
+                errors.append(f"{name}: policy version metadata does not match manifest")
             parsed_url = urlsplit(expected_url)
             if (parsed_url.scheme != "https" or parsed_url.hostname != "raw.githubusercontent.com"
                     or parsed_url.username or parsed_url.password or parsed_url.query or parsed_url.fragment):
