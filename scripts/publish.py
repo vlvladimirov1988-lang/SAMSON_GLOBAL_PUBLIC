@@ -3,7 +3,7 @@
 from __future__ import annotations
 import base64, hashlib, json, os, re, sys, time
 import qrcode
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
@@ -82,16 +82,33 @@ def load_candidates():
 def load_proofs():
     obj=read_json(VERIFIED,{"records":[]})
     return {x.get("fingerprint"):x for x in obj.get("records",[]) if x.get("fingerprint")}
-def proof_is_valid(p, item):
-    if not p or p.get("status")!="ПРОВЕРЕНО": return False
-    required=("vpn_connected","traffic_confirmed","egress_ip_verified","country_verified","tested_at","expires_at","evidence")
-    if not all(p.get(k) for k in required): return False
-    if not isinstance(p.get("evidence"),str) or len(p["evidence"].strip())<12: return False
+def proof_is_valid(p, item, ttl_hours=24):
+    """Accept only explicit boolean proof with bounded, timezone-aware validity."""
+    if not isinstance(p, dict) or p.get("status") != "ПРОВЕРЕНО":
+        return False
+    required_flags = ("vpn_connected", "traffic_confirmed", "egress_ip_verified", "country_verified")
+    if any(p.get(key) is not True for key in required_flags):
+        return False
+    evidence = p.get("evidence")
+    if not isinstance(evidence, str) or len(evidence.strip()) < 12:
+        return False
+    if p.get("fingerprint") != item.get("fingerprint"):
+        return False
     try:
-        expiry=datetime.fromisoformat(p["expires_at"].replace("Z","+00:00"))
-        if expiry <= datetime.now(timezone.utc): return False
-    except Exception: return False
-    if p.get("fingerprint") != item["fingerprint"]: return False
+        tested_at = datetime.fromisoformat(str(p["tested_at"]).replace("Z", "+00:00"))
+        expires_at = datetime.fromisoformat(str(p["expires_at"]).replace("Z", "+00:00"))
+        if tested_at.tzinfo is None or expires_at.tzinfo is None:
+            return False
+        now_utc = datetime.now(timezone.utc)
+        ttl = timedelta(hours=int(ttl_hours))
+        if ttl.total_seconds() <= 0:
+            return False
+        if tested_at > now_utc or expires_at <= now_utc:
+            return False
+        if expires_at <= tested_at or expires_at > tested_at + ttl:
+            return False
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return False
     return True
 def safe_label(value):
     value=re.sub(r"[^A-ZА-ЯЁ0-9]+","_",str(value).upper()).strip("_")
@@ -119,7 +136,7 @@ def main():
             pending.append(item["uri"])
             rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"НЕ РАБОТАЕТ","country":"НЕИЗВЕСТНО","region":"НЕИЗВЕСТНО","operator":"НЕИЗВЕСТНО","categories":[]})
             continue
-        if proof_is_valid(proof,item):
+        if proof_is_valid(proof,item,policy.get("verification_ttl_hours",24)):
             previous.pop(item["fingerprint"],None)
             country=safe_label(proof.get("country","НЕИЗВЕСТНО"))
             region=safe_label(proof.get("region","НЕИЗВЕСТНО"))
