@@ -318,7 +318,7 @@ def main():
     atomic_write(OUT/"SAMSON_WHITELIST_RULES.txt","\n".join(rules)+"\n" if rules else "# ПРАВИЛА ПОКА НЕ ЗАГРУЖЕНЫ\n")
     atomic_write(OUT/"PENDING.txt","".join(x.split("#",1)[0]+"\n" for x in pending))
     atomic_write(OUT/"RETAINED.txt",emit(retained))
-    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","generated_at":now(),"sources_ok":source_count,"source_sha256":source_hashes,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{**{k:len(v) for k,v in categorized.items()},"SAMSON_GLOBAL":len(candidates),"SAMSON_TEST":len(pending),"SAMSON_TOP10":min(10,len(by_ping)),"SAMSON_TOP20":min(20,len(by_ping)),"SAMSON_TOP30":min(30,len(by_ping)),"SAMSON_FAST":min(100,len(by_ping)),"SAMSON_STABLE":min(100,len(by_stability)),"SAMSON_SPEED":min(100,len(by_speed)),"SAMSON_PREMIUM":min(50,len(by_premium)),"SAMSON_GPT":len(candidates),"SAMSON_GEMINI":len(candidates),"SAMSON_YOUTUBE":len(candidates),"SAMSON_TELEGRAM":len(candidates)},"policy":"verified rankings require evidence; candidate pools are explicitly unverified","statuses":list(STATUSES)}
+    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","policy_version":policy.get("version","unknown"),"generated_at":now(),"sources_ok":source_count,"source_sha256":source_hashes,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{**{k:len(v) for k,v in categorized.items()},"SAMSON_GLOBAL":len(candidates),"SAMSON_TEST":len(pending),"SAMSON_TOP10":min(10,len(by_ping)),"SAMSON_TOP20":min(20,len(by_ping)),"SAMSON_TOP30":min(30,len(by_ping)),"SAMSON_FAST":min(100,len(by_ping)),"SAMSON_STABLE":min(100,len(by_stability)),"SAMSON_SPEED":min(100,len(by_speed)),"SAMSON_PREMIUM":min(50,len(by_premium)),"SAMSON_GPT":len(candidates),"SAMSON_GEMINI":len(candidates),"SAMSON_YOUTUBE":len(candidates),"SAMSON_TELEGRAM":len(candidates)},"policy":"verified rankings require evidence; candidate pools are explicitly unverified","statuses":list(STATUSES)}
     previous_manifest = read_json(OUT / "manifest.json", {})
     comparable = dict(manifest)
     previous_comparable = dict(previous_manifest) if isinstance(previous_manifest, dict) else {}
@@ -389,6 +389,7 @@ def main():
 
 **Записей в последней публикации:** {count}  
 **SHA-256 файла подписки:** `{subscription_sha256}`  
+**Версия политики:** {policy.get("version", "unknown")}  
 **Формат QR:** EC level H · quiet zone 4 modules
 
 ## Добавление в приложение
