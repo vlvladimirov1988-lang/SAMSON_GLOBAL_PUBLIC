@@ -216,8 +216,8 @@ def generate_qr(url, png_path, svg_path):
     )
     code.add_data(url)
     code.make(fit=True)
-    code.make_image(fill_color="#060B16", back_color="#FFFFFF").save(png_path)
-    code.make_image(image_factory=SvgPathImage, fill_color="#060B16", back_color="#FFFFFF").save(svg_path)
+    code.make_image(fill_color="#060B16", back_color="#FFFFFF").save(str(png_path))
+    code.make_image(image_factory=SvgPathImage, fill_color="#060B16", back_color="#FFFFFF").save(str(svg_path))
 
 
 def main():
