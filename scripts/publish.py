@@ -22,7 +22,7 @@ SOURCES = [
  "WHITE-CIDR-RU-all.txt", "WHITE-CIDR-RU-checked.txt", "WHITE-SNI-RU-all.txt"
 ]
 PREFIXES = ("vless://","vmess://","trojan://","ss://","ssr://","hysteria2://","hy2://","tuic://")
-CATEGORIES = ("SAMSON_GEMINI","SAMSON_GPT","SAMSON_YOUTUBE","SAMSON_TELEGRAM","SAMSON_WHITELIST","SAMSON_PUBLIC")
+CATEGORIES = ("SAMSON_GEMINI","SAMSON_GPT","SAMSON_YOUTUBE","SAMSON_TELEGRAM","SAMSON_WHITELIST","SAMSON_PUBLIC","SAMSON_LOW_PING","SAMSON_FAST","SAMSON_STABLE","SAMSON_SPEED","SAMSON_MOBILE","SAMSON_BACKUP","SAMSON_VLESS","SAMSON_VMESS","SAMSON_TROJAN","SAMSON_SHADOWSOCKS","SAMSON_HYSTERIA2","SAMSON_TUIC")
 STATUSES = ("ПРОВЕРЕНО","ИСТОЧНИК ДОСТУПЕН","ОЖИДАЕТ ПРОВЕРКИ","НЕ РАБОТАЕТ","ДУБЛИКАТ","ОШИБКА ИСТОЧНИКА","ЗАПРЕЩЕНО ИСТОЧНИКОМ","УСТАРЕЛО")
 OPERATORS = ("БИЛАЙН","МТС","МЕГАФОН","ТЕЛЕ2","НЕИЗВЕСТНО")
 def now(): return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -125,12 +125,29 @@ def main():
             operator=safe_label(proof.get("operator","НЕИЗВЕСТНО"))
             if operator not in OPERATORS: operator="НЕИЗВЕСТНО"
             assigned=proof.get("categories",[])
-            # Service-specific labels require a separate, explicit route-policy proof.
-            if not proof.get("route_policy_verified"): assigned=[]
-            valid=[c for c in assigned if c in CATEGORIES]
-            if not valid: valid=["SAMSON_PUBLIC"]
-            for category in valid:
-                name=f"{category}-{country}-{region}-{operator}-ПРОВЕРЕНО"
+            service={"SAMSON_GEMINI","SAMSON_GPT","SAMSON_YOUTUBE","SAMSON_TELEGRAM","SAMSON_WHITELIST"}
+            valid={c for c in assigned if c in service} if proof.get("route_policy_verified") else set()
+            valid.add("SAMSON_PUBLIC")
+            protocols={"VLESS":"SAMSON_VLESS","VMESS":"SAMSON_VMESS","TROJAN":"SAMSON_TROJAN","SS":"SAMSON_SHADOWSOCKS","SSR":"SAMSON_SHADOWSOCKS","HYSTERIA2":"SAMSON_HYSTERIA2","HY2":"SAMSON_HYSTERIA2","TUIC":"SAMSON_TUIC"}
+            if item["protocol"] in protocols: valid.add(protocols[item["protocol"]])
+            try: ping=float(proof.get("latency_ms"))
+            except (TypeError,ValueError): ping=None
+            try: speed=float(proof.get("download_mbps"))
+            except (TypeError,ValueError): speed=None
+            try: rate=float(proof.get("success_rate"))
+            except (TypeError,ValueError): rate=None
+            try: samples=int(proof.get("sample_count",0))
+            except (TypeError,ValueError): samples=0
+            if ping is not None and 0 < ping <= 80: valid.add("SAMSON_LOW_PING")
+            if ping is not None and 0 < ping <= 150: valid.add("SAMSON_FAST")
+            if speed is not None and speed >= 25: valid.add("SAMSON_SPEED")
+            if rate is not None and rate >= 0.95 and samples >= 20: valid.add("SAMSON_STABLE")
+            if proof.get("mobile_compatibility_verified") is True: valid.add("SAMSON_MOBILE")
+            if proof.get("backup_role_verified") is True: valid.add("SAMSON_BACKUP")
+            ping_tag=f"-PING-{int(ping)}MS" if ping is not None and ping > 0 else ""
+            speed_tag=f"-DL-{speed:g}MBPS" if speed is not None and speed >= 0 else ""
+            for category in sorted(valid):
+                name=f"{category}-{country}-{region}-{operator}{ping_tag}{speed_tag}-ПРОВЕРЕНО"
                 live.append((name,item["uri"]))
                 categorized[category].append((name,item["uri"]))
             rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"ПРОВЕРЕНО","categories":valid,"country":country,"region":region,"operator":operator})

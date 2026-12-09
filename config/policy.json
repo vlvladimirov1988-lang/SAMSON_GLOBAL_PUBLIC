@@ -1,13 +1,25 @@
 {
   "brand": "SAMSON_GLOBAL",
-  "version": "3.0",
+  "version": "3.1",
   "categories": [
     "SAMSON_GEMINI",
     "SAMSON_GPT",
     "SAMSON_YOUTUBE",
     "SAMSON_TELEGRAM",
     "SAMSON_WHITELIST",
-    "SAMSON_PUBLIC"
+    "SAMSON_PUBLIC",
+    "SAMSON_LOW_PING",
+    "SAMSON_FAST",
+    "SAMSON_STABLE",
+    "SAMSON_SPEED",
+    "SAMSON_MOBILE",
+    "SAMSON_BACKUP",
+    "SAMSON_VLESS",
+    "SAMSON_VMESS",
+    "SAMSON_TROJAN",
+    "SAMSON_SHADOWSOCKS",
+    "SAMSON_HYSTERIA2",
+    "SAMSON_TUIC"
   ],
   "operators": [
     "БИЛАЙН",
@@ -43,5 +55,33 @@
     "expires_at",
     "evidence"
   ],
-  "verification_ttl_hours": 24
+  "verification_ttl_hours": 24,
+  "category_rules": {
+    "SAMSON_PUBLIC": "Полностью подтвержденный VPN-туннель, трафик и внешний IP.",
+    "SAMSON_GPT": "Отдельно проверенная маршрутизация GPT.",
+    "SAMSON_GEMINI": "Отдельно проверенная маршрутизация Gemini.",
+    "SAMSON_YOUTUBE": "Отдельно проверенная доступность YouTube.",
+    "SAMSON_TELEGRAM": "Отдельно проверенная доступность Telegram.",
+    "SAMSON_WHITELIST": "Документированная allowlist-политика.",
+    "SAMSON_LOW_PING": "Измеренная задержка не выше 80 ms.",
+    "SAMSON_FAST": "Измеренная задержка не выше 150 ms; не гарантия пропускной способности.",
+    "SAMSON_STABLE": "Не менее 20 тестов и успешность не ниже 95%.",
+    "SAMSON_SPEED": "Измеренная загрузка не ниже 25 Mbps.",
+    "SAMSON_MOBILE": "Отдельно подтверждена работа на мобильной сети/устройстве.",
+    "SAMSON_BACKUP": "Подтверждено резервное переключение.",
+    "SAMSON_VLESS": "Протокол VLESS.",
+    "SAMSON_VMESS": "Протокол VMess.",
+    "SAMSON_TROJAN": "Протокол Trojan.",
+    "SAMSON_SHADOWSOCKS": "Протокол Shadowsocks или SSR.",
+    "SAMSON_HYSTERIA2": "Протокол Hysteria2.",
+    "SAMSON_TUIC": "Протокол TUIC."
+  },
+  "measurement_fields": [
+    "latency_ms",
+    "download_mbps",
+    "success_rate",
+    "sample_count",
+    "mobile_compatibility_verified",
+    "backup_role_verified"
+  ]
 }
