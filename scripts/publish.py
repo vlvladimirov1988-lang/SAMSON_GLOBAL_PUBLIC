@@ -412,9 +412,12 @@ def main():
 
 **QR для печати:** [PNG](images/{sub_name}.png) · [SVG](images/{sub_name}.svg)
 
-**Записей в последней публикации:** {count}  
-**SHA-256 файла подписки:** `{subscription_sha256}`  
-**Версия политики:** {policy.get("version", "unknown")}  
+**Записей в последней публикации:** {count}
+
+**SHA-256 файла подписки:** `{subscription_sha256}`
+
+**Версия политики:** {policy.get("version", "unknown")}
+
 **Формат QR:** EC level H · quiet zone 4 modules
 
 ## Добавление в приложение
