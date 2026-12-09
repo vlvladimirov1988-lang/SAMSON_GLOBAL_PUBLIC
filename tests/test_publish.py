@@ -1,9 +1,12 @@
 import base64
 import json
+import struct
+import tempfile
 import unittest
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-from scripts.publish import parse_uri, proof_is_valid
+from scripts.publish import fetch, generate_qr, parse_uri, proof_is_valid, subscription_url, QR_BORDER, QR_ERROR_CORRECTION
 
 
 class ParseUriTests(unittest.TestCase):
@@ -23,6 +26,68 @@ class ParseUriTests(unittest.TestCase):
         self.assertIsNone(parse_uri(""))
         self.assertIsNone(parse_uri("# comment"))
         self.assertIsNone(parse_uri("not-a-vpn-uri"))
+
+    def test_malformed_vless_uri_is_rejected(self):
+        self.assertIsNone(parse_uri("vless://missing-host"))
+
+    def test_oversized_uri_is_rejected(self):
+        self.assertIsNone(parse_uri("vless://" + "a" * 17000))
+
+    def test_subscription_url_is_public_and_credential_free(self):
+        url = subscription_url("SAMSON_TOP20")
+        self.assertTrue(url.startswith("https://raw.githubusercontent.com/"))
+        self.assertNotIn("@", url)
+        self.assertNotIn("?", url)
+
+    def test_subscription_url_rejects_untrusted_names(self):
+        with self.assertRaises(ValueError):
+            subscription_url("../private")
+
+    def test_shadowsocks_requires_valid_endpoint(self):
+        self.assertIsNone(parse_uri("ss://example.com"))
+
+    def test_shadowsocks_legacy_base64_endpoint(self):
+        payload = base64.urlsafe_b64encode(
+            b"aes-256-gcm:password@edge.example:8388"
+        ).decode().rstrip("=")
+        item = parse_uri("ss://" + payload)
+        self.assertEqual(item["host"], "edge.example")
+        self.assertEqual(item["protocol"], "SS")
+
+    def test_shadowsocksr_decodes_endpoint(self):
+        payload = base64.urlsafe_b64encode(
+            b"edge.example:8388:origin:aes-256-cfb:plain:password/"
+        ).decode().rstrip("=")
+        item = parse_uri("ssr://" + payload)
+        self.assertEqual(item["host"], "edge.example")
+        self.assertEqual(item["protocol"], "SSR")
+
+    def test_source_fetch_rejects_untrusted_hosts_before_network(self):
+        with self.assertRaises(RuntimeError):
+            fetch("http://example.com/config.txt")
+
+    def test_qr_png_and_svg_are_generated_for_public_url(self):
+        with tempfile.TemporaryDirectory() as directory:
+            png = Path(directory) / "subscription.png"
+            svg = Path(directory) / "subscription.svg"
+            generate_qr(subscription_url("SAMSON_TOP20"), png, svg)
+            png_bytes = png.read_bytes()
+            self.assertEqual(png_bytes[:8], b"\x89PNG\r\n\x1a\n")
+            width, height = struct.unpack(">II", png_bytes[16:24])
+            self.assertGreaterEqual(width, 600)
+            self.assertGreaterEqual(height, 600)
+            self.assertIn("<svg", svg.read_text(encoding="utf-8"))
+            self.assertEqual(QR_BORDER, 4)
+            self.assertEqual(QR_ERROR_CORRECTION, 2)
+
+    def test_qr_rejects_credential_bearing_url(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ValueError):
+                generate_qr(
+                    "https://user:password@raw.githubusercontent.com/owner/repo/file.txt",
+                    Path(directory) / "bad.png",
+                    Path(directory) / "bad.svg",
+                )
 
 
 class ProofValidationTests(unittest.TestCase):
