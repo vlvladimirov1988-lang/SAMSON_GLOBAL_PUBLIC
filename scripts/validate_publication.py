@@ -56,6 +56,15 @@ def validate() -> list[str]:
                 if parse_uri(value) is None:
                     errors.append(f"{path.name}:{number}: malformed configuration URI")
 
+    for json_path in sorted(OUT.glob("*.json")):
+        try:
+            if json_path.stat().st_size > 25 * 1024 * 1024:
+                errors.append(f"{json_path.name}: exceeds 25 MiB")
+                continue
+            json.loads(json_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            errors.append(f"{json_path.name}: unreadable or invalid JSON")
+
     manifest_path = OUT / "manifest.json"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
