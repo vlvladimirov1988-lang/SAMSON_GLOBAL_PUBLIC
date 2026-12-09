@@ -3,6 +3,7 @@
 from __future__ import annotations
 import base64, hashlib, json, os, re, sys, time
 import qrcode
+from qrcode.image.svg import SvgPathImage
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.request import Request, urlopen
@@ -34,51 +35,102 @@ def atomic_write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp=path.with_suffix(path.suffix+".tmp"); tmp.write_text(text,encoding="utf-8")
     tmp.replace(path)
+MAX_SOURCE_BYTES = 8 * 1024 * 1024
+MAX_URI_LENGTH = 16_384
+
 def fetch(url):
-    req=Request(url,headers={"User-Agent":"SAMSON_GLOBAL-Publisher/1.0"})
-    with urlopen(req,timeout=25) as r:
-        if r.status != 200: raise RuntimeError(f"HTTP {r.status}: {url}")
-        return r.read().decode("utf-8","replace")
+    """Fetch only the pinned public source host with bounded retries and response size."""
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or parsed.hostname != "raw.githubusercontent.com" or parsed.username or parsed.password:
+        raise RuntimeError("source URL is outside the public source allowlist")
+    for attempt in range(3):
+        try:
+            req = Request(url, headers={"User-Agent": "SAMSON_GLOBAL-Publisher/1.0"})
+            with urlopen(req, timeout=25) as response:
+                final = urlsplit(response.geturl())
+                if response.status != 200 or final.scheme != "https" or final.hostname != "raw.githubusercontent.com":
+                    raise RuntimeError("source response failed host or status validation")
+                body = response.read(MAX_SOURCE_BYTES + 1)
+                if len(body) > MAX_SOURCE_BYTES:
+                    raise RuntimeError("source exceeds the 8 MiB safety limit")
+                return body.decode("utf-8")
+        except HTTPError as exc:
+            if exc.code != 429 and exc.code < 500:
+                raise RuntimeError(f"source HTTP status {exc.code}") from None
+            if attempt == 2:
+                raise RuntimeError(f"source HTTP status {exc.code} after retries") from None
+        except (URLError, TimeoutError, UnicodeDecodeError, RuntimeError) as exc:
+            if attempt == 2 or isinstance(exc, (UnicodeDecodeError, RuntimeError)):
+                raise RuntimeError(type(exc).__name__ + ": source fetch rejected") from None
+        time.sleep(2 ** attempt)
+    raise RuntimeError("source fetch failed after retries")
 def parse_uri(line):
-    s=line.strip()
-    if not s or s.startswith("#") or not s.lower().startswith(PREFIXES): return None
-    scheme=s.split("://",1)[0].lower()
+    """Parse a bounded VPN URI; this validates syntax, not reachability or trust."""
+    s = line.strip()
+    if not s or s.startswith("#") or not s.lower().startswith(PREFIXES):
+        return None
+    if len(s) > MAX_URI_LENGTH or any(ord(char) < 32 for char in s):
+        return None
+    scheme = s.split("://", 1)[0].lower()
     try:
-        # Host extraction only; this is not a country or reachability assertion.
-        tail=s.split("://",1)[1].split("#",1)[0]
-        if scheme=="vmess":
-            raw=tail.split("?",1)[0]
-            pad="="*((4-len(raw)%4)%4)
-            obj=json.loads(base64.b64decode(raw+pad))
-            host=str(obj.get("add","")).strip()
-        elif scheme in ("ss","ssr"):
-            host=""
+        tail = s.split("://", 1)[1].split("#", 1)[0]
+        if not tail:
+            return None
+        if scheme == "vmess":
+            raw = tail.split("?", 1)[0]
+            if not raw or len(raw) > MAX_URI_LENGTH:
+                return None
+            padded = raw + "=" * ((4 - len(raw) % 4) % 4)
+            obj = json.loads(base64.b64decode(padded, altchars=b"-_", validate=True))
+            if not isinstance(obj, dict):
+                return None
+            host = str(obj.get("add", "")).strip()
+            port = int(obj.get("port", 0))
+            if not host or not 1 <= port <= 65535:
+                return None
+        elif scheme in ("ss", "ssr"):
+            # These formats permit base64-encoded authority; retain their native URI.
+            if not tail or any(char.isspace() for char in tail):
+                return None
+            host = ""
         else:
-            host=urlsplit(s).hostname or ""
-    except Exception: host=""
-    canonical=s.split("#",1)[0]
-    fingerprint=hashlib.sha256(canonical.encode()).hexdigest()
-    return {"uri":s,"protocol":scheme.upper(),"host":host,"fingerprint":fingerprint}
+            parsed = urlsplit(s)
+            host = parsed.hostname or ""
+            port = parsed.port
+            if not host or (port is not None and not 1 <= port <= 65535):
+                return None
+    except (ValueError, TypeError, json.JSONDecodeError, UnicodeDecodeError):
+        return None
+    canonical = s.split("#", 1)[0]
+    fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return {"uri": s, "protocol": scheme.upper(), "host": host, "fingerprint": fingerprint}
 def load_candidates():
     RAW.mkdir(parents=True,exist_ok=True)
-    downloaded={}
-    failures=[]
+    downloaded = {}
+    failures = []
     for name in SOURCES:
         try:
-            body=fetch(SOURCE_BASE+name)
-            if not body.strip(): raise RuntimeError("empty source")
-            downloaded[name]=body
-        except Exception as e: failures.append({"source":name,"error":str(e)})
+            body = fetch(SOURCE_BASE + name)
+            if not body.strip():
+                raise RuntimeError("empty source")
+            downloaded[name] = body
+        except Exception as exc:
+            # Do not echo remote URLs or response bodies into public Actions logs.
+            failures.append({"source": name, "error": type(exc).__name__})
     if failures:
-        # Never replace the previous raw snapshot or live publication on partial source failure.
-        raise RuntimeError("SOURCE_FAILURE "+json.dumps(failures,ensure_ascii=False))
-    for name,body in downloaded.items(): atomic_write(RAW/name,body)
-    found={}
-    for name,body in downloaded.items():
+        raise RuntimeError("SOURCE_FAILURE " + json.dumps(failures, ensure_ascii=False))
+    source_hashes = {}
+    for name, body in downloaded.items():
+        atomic_write(RAW / name, body)
+        source_hashes[name] = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    found = {}
+    for name, body in downloaded.items():
         for line in body.splitlines():
-            item=parse_uri(line)
-            if item: found.setdefault(item["fingerprint"],item)
-    return list(found.values()),len(downloaded)
+            item = parse_uri(line)
+            if item:
+                found.setdefault(item["fingerprint"], item)
+    ordered = sorted(found.values(), key=lambda item: item["fingerprint"])
+    return ordered, len(downloaded), source_hashes
 def load_proofs():
     obj=read_json(VERIFIED,{"records":[]})
     return {x.get("fingerprint"):x for x in obj.get("records",[]) if x.get("fingerprint")}
@@ -111,11 +163,24 @@ def proof_is_valid(p, item, ttl_hours=24):
         return False
     return True
 def safe_label(value):
-    value=re.sub(r"[^A-ZА-ЯЁ0-9]+","_",str(value).upper()).strip("_")
+    value = re.sub(r"[^A-ZА-ЯЁ0-9]+", "_", str(value).upper()).strip("_")
     return value or "НЕИЗВЕСТНО"
+
+def subscription_url(name):
+    """Return a public raw-file URL only for a canonical subscription filename."""
+    if not re.fullmatch(r"SAMSON_[A-Z0-9_]+", name):
+        raise ValueError("invalid subscription name")
+    url = f"https://raw.githubusercontent.com/vlvladimirov1988-lang/SAMSON_GLOBAL_PUBLIC/main/data/published/{name}.txt"
+    parsed = urlsplit(url)
+    expected_path = f"/vlvladimirov1988-lang/SAMSON_GLOBAL_PUBLIC/main/data/published/{name}.txt"
+    if (parsed.scheme != "https" or parsed.hostname != "raw.githubusercontent.com"
+            or parsed.username or parsed.password or parsed.query or parsed.fragment
+            or parsed.path != expected_path):
+        raise ValueError("subscription URL is not a credential-free public URL")
+    return url
 def main():
     policy=read_json(POLICY,{})
-    try: candidates,source_count=load_candidates()
+    try: candidates,source_count,source_hashes=load_candidates()
     except Exception as e:
         print(str(e),file=sys.stderr)
         return 2
@@ -233,7 +298,14 @@ def main():
     atomic_write(OUT/"SAMSON_WHITELIST_RULES.txt","\n".join(rules)+"\n" if rules else "# ПРАВИЛА ПОКА НЕ ЗАГРУЖЕНЫ\n")
     atomic_write(OUT/"PENDING.txt","".join(x.split("#",1)[0]+"\n" for x in pending))
     atomic_write(OUT/"RETAINED.txt",emit(retained))
-    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","generated_at":now(),"sources_ok":source_count,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{**{k:len(v) for k,v in categorized.items()},"SAMSON_GLOBAL":len(candidates),"SAMSON_TEST":len(pending),"SAMSON_TOP10":min(10,len(by_ping)),"SAMSON_TOP20":min(20,len(by_ping)),"SAMSON_TOP30":min(30,len(by_ping)),"SAMSON_FAST":min(100,len(by_ping)),"SAMSON_STABLE":min(100,len(by_stability)),"SAMSON_SPEED":min(100,len(by_speed)),"SAMSON_PREMIUM":min(50,len(by_premium)),"SAMSON_GPT":len(candidates),"SAMSON_GEMINI":len(candidates),"SAMSON_YOUTUBE":len(candidates),"SAMSON_TELEGRAM":len(candidates)},"policy":"verified rankings require evidence; candidate pools are explicitly unverified","statuses":list(STATUSES)}
+    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","generated_at":now(),"sources_ok":source_count,"source_sha256":source_hashes,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{**{k:len(v) for k,v in categorized.items()},"SAMSON_GLOBAL":len(candidates),"SAMSON_TEST":len(pending),"SAMSON_TOP10":min(10,len(by_ping)),"SAMSON_TOP20":min(20,len(by_ping)),"SAMSON_TOP30":min(30,len(by_ping)),"SAMSON_FAST":min(100,len(by_ping)),"SAMSON_STABLE":min(100,len(by_stability)),"SAMSON_SPEED":min(100,len(by_speed)),"SAMSON_PREMIUM":min(50,len(by_premium)),"SAMSON_GPT":len(candidates),"SAMSON_GEMINI":len(candidates),"SAMSON_YOUTUBE":len(candidates),"SAMSON_TELEGRAM":len(candidates)},"policy":"verified rankings require evidence; candidate pools are explicitly unverified","statuses":list(STATUSES)}
+    previous_manifest = read_json(OUT / "manifest.json", {})
+    comparable = dict(manifest)
+    previous_comparable = dict(previous_manifest) if isinstance(previous_manifest, dict) else {}
+    comparable.pop("generated_at", None)
+    previous_comparable.pop("generated_at", None)
+    if comparable == previous_comparable and previous_manifest.get("generated_at"):
+        manifest["generated_at"] = previous_manifest["generated_at"]
     # Один документ на одну подписку: внутри ссылка на TXT-файл и ровно один QR-код.
     subscription_names = [
         "SAMSON_GLOBAL", "SAMSON_TOP10", "SAMSON_TOP20", "SAMSON_TOP30",
@@ -272,13 +344,16 @@ def main():
     image_root = qr_root / "images"
     image_root.mkdir(parents=True, exist_ok=True)
     for sub_name in subscription_names:
-        sub_url = f"https://raw.githubusercontent.com/vlvladimirov1988-lang/SAMSON_GLOBAL_PUBLIC/main/data/published/{sub_name}.txt"
+        sub_url = subscription_url(sub_name)
         qr_path = image_root / f"{sub_name}.png"
-        code = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=10, border=4)
+        code = qrcode.QRCode(version=None, error_correction=qrcode.constants.ERROR_CORRECT_H, box_size=16, border=4)
         code.add_data(sub_url)
         code.make(fit=True)
-        code.make_image(fill_color="black", back_color="white").save(qr_path)
+        code.make_image(fill_color="#060B16", back_color="#FFFFFF").save(qr_path)
+        svg_path = image_root / f"{sub_name}.svg"
+        code.make_image(image_factory=SvgPathImage, fill_color="#060B16", back_color="#FFFFFF").save(svg_path)
         sub_path = OUT / f"{sub_name}.txt"
+        subscription_sha256 = hashlib.sha256(sub_path.read_bytes()).hexdigest() if sub_path.exists() else "EMPTY"
         count = sum(1 for line in sub_path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")) if sub_path.exists() else 0
         doc = f"""# {sub_name}
 
@@ -288,7 +363,13 @@ def main():
 
 **Файл подписки:** [Открыть или скачать {sub_name}.txt]({sub_url})
 
-**Записей в последней публикации:** {count}
+**Прямая ссылка, зашитая в QR:** {sub_url}
+
+**QR для печати:** [PNG](images/{sub_name}.png) · [SVG](images/{sub_name}.svg)
+
+**Записей в последней публикации:** {count}  
+**SHA-256 файла подписки:** `{subscription_sha256}`  
+**Формат QR:** EC level H · quiet zone 4 modules
 
 ## Добавление в приложение
 1. Откройте VPN-приложение.
