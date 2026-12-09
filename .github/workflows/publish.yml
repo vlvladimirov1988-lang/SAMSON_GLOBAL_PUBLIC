@@ -62,7 +62,8 @@ jobs:
           python -m json.tool config/policy.json >/dev/null
           python -m json.tool config/verified.json >/dev/null
       - name: Validate workflow YAML syntax
-        run: ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").each { |path| YAML.parse_file(path); puts "valid: #{path}" }'
+        run: |
+          ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").each { |path| YAML.parse_file(path); puts "valid: #{path}" }'
       - name: Run offline unit tests
         run: python -m unittest discover -s tests -v
       - name: Check whitespace
