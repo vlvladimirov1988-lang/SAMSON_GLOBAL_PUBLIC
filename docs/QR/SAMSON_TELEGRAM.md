@@ -6,7 +6,17 @@
 
 **Файл подписки:** [Открыть или скачать SAMSON_TELEGRAM.txt](https://raw.githubusercontent.com/vlvladimirov1988-lang/SAMSON_GLOBAL_PUBLIC/main/data/published/SAMSON_TELEGRAM.txt)
 
-**Записей в последней публикации:** 1930
+**Прямая ссылка, зашитая в QR:** https://raw.githubusercontent.com/vlvladimirov1988-lang/SAMSON_GLOBAL_PUBLIC/main/data/published/SAMSON_TELEGRAM.txt
+
+**QR для печати:** [PNG](images/SAMSON_TELEGRAM.png) · [SVG](images/SAMSON_TELEGRAM.svg)
+
+**Записей в последней публикации:** 659
+
+**SHA-256 файла подписки:** `b38a574eb58815fa2a72c903b1976c4bd05c2646fa298861f43b4763a66f13e6`
+
+**Версия политики:** 4.0
+
+**Формат QR:** EC level H · quiet zone 4 modules
 
 ## Добавление в приложение
 1. Откройте VPN-приложение.

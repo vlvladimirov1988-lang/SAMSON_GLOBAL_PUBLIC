@@ -3,6 +3,8 @@
 Каждый документ содержит один QR-код и прямую ссылку на соответствующий TXT-файл. Выбирайте документ нужной категории.
 
 - [SAMSON_GLOBAL](SAMSON_GLOBAL.md)
+- [SAMSON_IOS](SAMSON_IOS.md)
+- [SAMSON_ANDROID](SAMSON_ANDROID.md)
 - [SAMSON_TOP10](SAMSON_TOP10.md)
 - [SAMSON_TOP20](SAMSON_TOP20.md)
 - [SAMSON_TOP30](SAMSON_TOP30.md)

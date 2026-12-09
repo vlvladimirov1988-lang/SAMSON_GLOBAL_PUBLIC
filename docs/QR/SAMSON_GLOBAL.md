@@ -6,7 +6,17 @@
 
 **Файл подписки:** [Открыть или скачать SAMSON_GLOBAL.txt](https://raw.githubusercontent.com/vlvladimirov1988-lang/SAMSON_GLOBAL_PUBLIC/main/data/published/SAMSON_GLOBAL.txt)
 
-**Записей в последней публикации:** 1930
+**Прямая ссылка, зашитая в QR:** https://raw.githubusercontent.com/vlvladimirov1988-lang/SAMSON_GLOBAL_PUBLIC/main/data/published/SAMSON_GLOBAL.txt
+
+**QR для печати:** [PNG](images/SAMSON_GLOBAL.png) · [SVG](images/SAMSON_GLOBAL.svg)
+
+**Записей в последней публикации:** 659
+
+**SHA-256 файла подписки:** `d11521c227025c735d558cd4fc7797034ac5c0f497959649985fd53e2027683a`
+
+**Версия политики:** 4.0
+
+**Формат QR:** EC level H · quiet zone 4 modules
 
 ## Добавление в приложение
 1. Откройте VPN-приложение.
