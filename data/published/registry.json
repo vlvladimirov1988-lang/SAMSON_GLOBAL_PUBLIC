@@ -20658,45 +20658,5 @@
     "region": "НЕИЗВЕСТНО",
     "operator": "НЕИЗВЕСТНО",
     "categories": []
-  },
-  {
-    "protocol": "VLESS",
-    "host": "palm.gaznw.my",
-    "fingerprint": "655de7f03260ed39f57b7d15a292d3819a192ecf19f1a2d8db88e0825a8c4a16",
-    "status": "ОЖИДАЕТ ПРОВЕРКИ",
-    "country": "НЕИЗВЕСТНО",
-    "region": "НЕИЗВЕСТНО",
-    "operator": "НЕИЗВЕСТНО",
-    "categories": []
-  },
-  {
-    "protocol": "VLESS",
-    "host": "83.166.238.173",
-    "fingerprint": "05bddac2d543aa24ffc54bbbd2594d9c4a18029d4ea4ca8c4528a4868a307055",
-    "status": "ОЖИДАЕТ ПРОВЕРКИ",
-    "country": "НЕИЗВЕСТНО",
-    "region": "НЕИЗВЕСТНО",
-    "operator": "НЕИЗВЕСТНО",
-    "categories": []
-  },
-  {
-    "protocol": "VLESS",
-    "host": "shvec.mtmajestic.space",
-    "fingerprint": "bd5b503cd361edd25106f29fb191fffd3d2dacb97d54d52f85877b4d74243b99",
-    "status": "ОЖИДАЕТ ПРОВЕРКИ",
-    "country": "НЕИЗВЕСТНО",
-    "region": "НЕИЗВЕСТНО",
-    "operator": "НЕИЗВЕСТНО",
-    "categories": []
-  },
-  {
-    "protocol": "VLESS",
-    "host": "213.219.212.164",
-    "fingerprint": "73c59d0842e21abf53b7eadb319befd35f2410434755114b51e707870771c9d2",
-    "status": "ОЖИДАЕТ ПРОВЕРКИ",
-    "country": "НЕИЗВЕСТНО",
-    "region": "НЕИЗВЕСТНО",
-    "operator": "НЕИЗВЕСТНО",
-    "categories": []
   }
 ]
