@@ -3,6 +3,8 @@
   "version": "4.0",
   "categories": [
     "SAMSON_GLOBAL",
+    "SAMSON_ANDROID",
+    "SAMSON_IOS",
     "SAMSON_TOP10",
     "SAMSON_TOP20",
     "SAMSON_TOP30",
@@ -86,7 +88,9 @@
     "SAMSON_TROJAN": "Конфигурации протокола Trojan.",
     "SAMSON_SHADOWSOCKS": "Конфигурации протоколов Shadowsocks и SSR.",
     "SAMSON_HYSTERIA2": "Конфигурации протокола Hysteria2.",
-    "SAMSON_TUIC": "Конфигурации протокола TUIC."
+    "SAMSON_TUIC": "Конфигурации протокола TUIC.",
+    "SAMSON_IOS": "Кандидатный пул для импорта в VPN-клиенты iOS; не означает подтверждённую совместимость конкретного приложения.",
+    "SAMSON_ANDROID": "Кандидатный пул для импорта в VPN-клиенты Android; не означает подтверждённую совместимость конкретного приложения."
   },
   "measurement_fields": [
     "latency_ms",
@@ -95,5 +99,15 @@
     "sample_count",
     "mobile_compatibility_verified",
     "backup_role_verified"
-  ]
+  ],
+  "platform_profiles": {
+    "SAMSON_IOS": {
+      "status": "candidate_only",
+      "note": "URI-подписка. Совместимость зависит от конкретного клиента, версии и поддерживаемых протоколов."
+    },
+    "SAMSON_ANDROID": {
+      "status": "candidate_only",
+      "note": "URI-подписка. Совместимость зависит от конкретного клиента, версии и поддерживаемых протоколов."
+    }
+  }
 }
