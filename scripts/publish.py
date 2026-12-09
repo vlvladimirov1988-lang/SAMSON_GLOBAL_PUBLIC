@@ -91,15 +91,17 @@ def parse_uri(line):
         elif scheme == "ss":
             if any(char.isspace() for char in tail):
                 return None
-            parsed = urlsplit(s)
-            if parsed.hostname:
-                host, port = parsed.hostname, parsed.port
+            authority = tail.split("?", 1)[0]
+            if "@" in authority:
+                parsed = urlsplit(s)
+                host, port = parsed.hostname or "", parsed.port
             else:
-                encoded = tail.split("?", 1)[0]
-                padded = encoded + "=" * ((4 - len(encoded) % 4) % 4)
+                # Legacy SIP002 form: the complete method:password@host:port
+                # authority is base64-encoded after ss://.
+                padded = authority + "=" * ((4 - len(authority) % 4) % 4)
                 decoded = base64.b64decode(padded, altchars=b"-_", validate=True).decode("utf-8")
-                authority = decoded.rsplit("@", 1)[-1]
-                parsed = urlsplit("//" + authority)
+                decoded_authority = decoded.rsplit("@", 1)[-1]
+                parsed = urlsplit("//" + decoded_authority)
                 host, port = parsed.hostname or "", parsed.port
             if not host or port is None or not 1 <= port <= 65535:
                 return None
