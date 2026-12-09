@@ -106,7 +106,7 @@ def validate() -> list[str]:
             if expected_url not in document:
                 errors.append(f"{name}: QR URL label does not match the canonical public URL")
             expected_hash = hashlib.sha256(txt.read_bytes()).hexdigest()
-            if f"SHA-256 файла подписки: `{expected_hash}`" not in document:
+            if f"**SHA-256 файла подписки:** `{expected_hash}`" not in document:
                 errors.append(f"{name}: subscription SHA-256 metadata does not match the TXT file")
             policy_version = str(manifest.get("policy_version", "unknown"))
             if f"Версия политики:** {policy_version}" not in document:
