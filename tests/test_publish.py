@@ -64,7 +64,7 @@ class ParseUriTests(unittest.TestCase):
             svg = Path(directory) / "subscription.svg"
             generate_qr(subscription_url("SAMSON_TOP20"), png, svg)
             png_bytes = png.read_bytes()
-            self.assertEqual(png_bytes[:8], b"\\x89PNG\\r\\n\\x1a\\n")
+            self.assertEqual(png_bytes[:8], b"\x89PNG\r\n\x1a\n")
             width, height = struct.unpack(">II", png_bytes[16:24])
             self.assertGreaterEqual(width, 600)
             self.assertGreaterEqual(height, 600)
