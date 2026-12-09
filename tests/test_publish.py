@@ -3,7 +3,7 @@ import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from scripts.publish import parse_uri, proof_is_valid
+from scripts.publish import parse_uri, proof_is_valid, subscription_url
 
 
 class ParseUriTests(unittest.TestCase):
@@ -23,6 +23,22 @@ class ParseUriTests(unittest.TestCase):
         self.assertIsNone(parse_uri(""))
         self.assertIsNone(parse_uri("# comment"))
         self.assertIsNone(parse_uri("not-a-vpn-uri"))
+
+    def test_malformed_vless_uri_is_rejected(self):
+        self.assertIsNone(parse_uri("vless://missing-host"))
+
+    def test_oversized_uri_is_rejected(self):
+        self.assertIsNone(parse_uri("vless://" + "a" * 17000))
+
+    def test_subscription_url_is_public_and_credential_free(self):
+        url = subscription_url("SAMSON_TOP20")
+        self.assertTrue(url.startswith("https://raw.githubusercontent.com/"))
+        self.assertNotIn("@", url)
+        self.assertNotIn("?", url)
+
+    def test_subscription_url_rejects_untrusted_names(self):
+        with self.assertRaises(ValueError):
+            subscription_url("../private")
 
 
 class ProofValidationTests(unittest.TestCase):
