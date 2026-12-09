@@ -12,8 +12,8 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 # Support direct execution (python scripts/validate_publication.py) as well as imports in tests.
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+# Always put the repository root first to avoid module-name collisions.
+sys.path.insert(0, str(ROOT))
 
 from scripts.publish import parse_uri, subscription_url
 
