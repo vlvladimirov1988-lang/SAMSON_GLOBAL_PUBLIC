@@ -3,7 +3,7 @@ import json
 import unittest
 from datetime import datetime, timedelta, timezone
 
-from scripts.publish import parse_uri, proof_is_valid, subscription_url
+from scripts.publish import fetch, parse_uri, proof_is_valid, subscription_url
 
 
 class ParseUriTests(unittest.TestCase):
@@ -39,6 +39,21 @@ class ParseUriTests(unittest.TestCase):
     def test_subscription_url_rejects_untrusted_names(self):
         with self.assertRaises(ValueError):
             subscription_url("../private")
+
+    def test_shadowsocks_requires_valid_endpoint(self):
+        self.assertIsNone(parse_uri("ss://example.com"))
+
+    def test_shadowsocksr_decodes_endpoint(self):
+        payload = base64.urlsafe_b64encode(
+            b"edge.example:8388:origin:aes-256-cfb:plain:password/"
+        ).decode().rstrip("=")
+        item = parse_uri("ssr://" + payload)
+        self.assertEqual(item["host"], "edge.example")
+        self.assertEqual(item["protocol"], "SSR")
+
+    def test_source_fetch_rejects_untrusted_hosts_before_network(self):
+        with self.assertRaises(RuntimeError):
+            fetch("http://example.com/config.txt")
 
 
 class ProofValidationTests(unittest.TestCase):
