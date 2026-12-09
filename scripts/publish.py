@@ -104,9 +104,22 @@ def main():
     proofs=load_proofs()
     live=[]; pending=[]; categorized={c:[] for c in CATEGORIES}
     rows=[]
+    # Keep last known-good entries if a source drops them or evidence expires.
+    previous={}
+    previous_path=OUT/"subscription.txt"
+    if previous_path.exists():
+        for old_line in previous_path.read_text(encoding="utf-8").splitlines():
+            old_item=parse_uri(old_line)
+            if old_item: previous[old_item["fingerprint"]]=old_line
     for item in candidates:
         proof=proofs.get(item["fingerprint"])
+        if proof and proof.get("status")=="НЕ РАБОТАЕТ" and int(proof.get("consecutive_failures",0))>=2 and proof.get("failure_evidence"):
+            previous.pop(item["fingerprint"],None)
+            pending.append(item["uri"])
+            rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"НЕ РАБОТАЕТ","country":"НЕИЗВЕСТНО","region":"НЕИЗВЕСТНО","operator":"НЕИЗВЕСТНО","categories":[]})
+            continue
         if proof_is_valid(proof,item):
+            previous.pop(item["fingerprint"],None)
             country=safe_label(proof.get("country","НЕИЗВЕСТНО"))
             region=safe_label(proof.get("region","НЕИЗВЕСТНО"))
             operator=safe_label(proof.get("operator","НЕИЗВЕСТНО"))
@@ -124,6 +137,14 @@ def main():
         else:
             pending.append(item["uri"])
             rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"ОЖИДАЕТ ПРОВЕРКИ","country":"НЕИЗВЕСТНО","region":"НЕИЗВЕСТНО","operator":"НЕИЗВЕСТНО","categories":[]})
+    # A missing source record is not proof of failure. Retain the prior live copy
+    # until two independently evidenced failure checks have been recorded.
+    for fp,old_line in previous.items():
+        parsed=parse_uri(old_line)
+        if parsed:
+            name=old_line.split("#",1)[1] if "#" in old_line else "SAMSON_PUBLIC-НЕИЗВЕСТНО-НЕИЗВЕСТНО-НЕИЗВЕСТНО-ПРОВЕРЕНО"
+            live.append((name,old_line))
+            rows.append({k:v for k,v in parsed.items() if k!="uri"} | {"status":"ПРОВЕРЕНО","retained_last_known_good":True,"categories":[]})
     # Deterministic outputs. The live list is proof-gated; candidates never leak into it.
     def emit(items): return "".join(uri.split("#",1)[0]+"#"+name.replace(" ","%20")+"\n" for name,uri in items)
     OUT.mkdir(parents=True,exist_ok=True)
