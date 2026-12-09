@@ -97,7 +97,7 @@ def parse_uri(line):
             parsed = urlsplit(s)
             host = parsed.hostname or ""
             port = parsed.port
-            if not host or (port is not None and not 1 <= port <= 65535):
+            if not host or port is None or not 1 <= port <= 65535:
                 return None
     except (ValueError, TypeError, json.JSONDecodeError, UnicodeDecodeError):
         return None
