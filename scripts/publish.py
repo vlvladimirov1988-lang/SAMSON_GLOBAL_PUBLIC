@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""SAMSON_GLOBAL publication pipeline. Fail closed: only independently verified nodes go live."""
+from __future__ import annotations
+import base64, hashlib, json, os, re, sys, time
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.request import Request, urlopen
+from urllib.error import URLError, HTTPError
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data"
+RAW = DATA / "raw"
+OUT = DATA / "published"
+HISTORY = DATA / "history"
+POLICY = ROOT / "config" / "policy.json"
+VERIFIED = ROOT / "config" / "verified.json"
+SOURCE_BASE = "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/"
+SOURCES = [
+ "BLACK_VLESS_RUS.txt", "BLACK_VLESS_RUS_mobile.txt", "BLACK_SS+All_RUS.txt",
+ "BLACK_SS_WEAK_DPI_RUS.txt", "Vless-Reality-White-Lists-Rus-Mobile.txt",
+ "WHITE-CIDR-RU-all.txt", "WHITE-CIDR-RU-checked.txt", "WHITE-SNI-RU-all.txt"
+]
+PREFIXES = ("vless://","vmess://","trojan://","ss://","ssr://","hysteria2://","hy2://","tuic://")
+CATEGORIES = ("SAMSON_GEMINI","SAMSON_GPT","SAMSON_YOUTUBE","SAMSON_TELEGRAM","SAMSON_WHITELIST","SAMSON_PUBLIC")
+STATUSES = ("ПРОВЕРЕНО","ИСТОЧНИК ДОСТУПЕН","ОЖИДАЕТ ПРОВЕРКИ","НЕ РАБОТАЕТ","ДУБЛИКАТ","ОШИБКА ИСТОЧНИКА","ЗАПРЕЩЕНО ИСТОЧНИКОМ","УСТАРЕЛО")
+OPERATORS = ("БИЛАЙН","МТС","МЕГАФОН","ТЕЛЕ2","НЕИЗВЕСТНО")
+def now(): return datetime.now(timezone.utc).isoformat(timespec="seconds")
+def read_json(path, default):
+    try: return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError: return default
+def atomic_write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp=path.with_suffix(path.suffix+".tmp"); tmp.write_text(text,encoding="utf-8")
+    tmp.replace(path)
+def fetch(url):
+    req=Request(url,headers={"User-Agent":"SAMSON_GLOBAL-Publisher/1.0"})
+    with urlopen(req,timeout=25) as r:
+        if r.status != 200: raise RuntimeError(f"HTTP {r.status}: {url}")
+        return r.read().decode("utf-8","replace")
+def parse_uri(line):
+    s=line.strip()
+    if not s or s.startswith("#") or not s.lower().startswith(PREFIXES): return None
+    scheme=s.split("://",1)[0].lower()
+    try:
+        # Host extraction only; this is not a country or reachability assertion.
+        tail=s.split("://",1)[1].split("#",1)[0]
+        if scheme=="vmess":
+            raw=tail.split("?",1)[0]
+            pad="="*((4-len(raw)%4)%4)
+            obj=json.loads(base64.b64decode(raw+pad))
+            host=str(obj.get("add","")).strip()
+        elif scheme in ("ss","ssr"):
+            host=""
+        else:
+            host=urlsplit(s).hostname or ""
+    except Exception: host=""
+    canonical=s.split("#",1)[0]
+    fingerprint=hashlib.sha256(canonical.encode()).hexdigest()
+    return {"uri":s,"protocol":scheme.upper(),"host":host,"fingerprint":fingerprint}
+def load_candidates():
+    RAW.mkdir(parents=True,exist_ok=True)
+    downloaded={}
+    failures=[]
+    for name in SOURCES:
+        try:
+            body=fetch(SOURCE_BASE+name)
+            if not body.strip(): raise RuntimeError("empty source")
+            downloaded[name]=body
+        except Exception as e: failures.append({"source":name,"error":str(e)})
+    if failures:
+        # Never replace the previous raw snapshot or live publication on partial source failure.
+        raise RuntimeError("SOURCE_FAILURE "+json.dumps(failures,ensure_ascii=False))
+    for name,body in downloaded.items(): atomic_write(RAW/name,body)
+    found={}
+    for name,body in downloaded.items():
+        for line in body.splitlines():
+            item=parse_uri(line)
+            if item: found.setdefault(item["fingerprint"],item)
+    return list(found.values()),len(downloaded)
+def load_proofs():
+    obj=read_json(VERIFIED,{"records":[]})
+    return {x.get("fingerprint"):x for x in obj.get("records",[]) if x.get("fingerprint")}
+def proof_is_valid(p, item):
+    if not p or p.get("status")!="ПРОВЕРЕНО": return False
+    required=("vpn_connected","traffic_confirmed","egress_ip_verified","country_verified","tested_at","expires_at","evidence")
+    if not all(p.get(k) for k in required): return False
+    if not isinstance(p.get("evidence"),str) or len(p["evidence"].strip())<12: return False
+    try:
+        expiry=datetime.fromisoformat(p["expires_at"].replace("Z","+00:00"))
+        if expiry <= datetime.now(timezone.utc): return False
+    except Exception: return False
+    if p.get("fingerprint") != item["fingerprint"]: return False
+    return True
+def safe_label(value):
+    value=re.sub(r"[^A-ZА-ЯЁ0-9]+","_",str(value).upper()).strip("_")
+    return value or "НЕИЗВЕСТНО"
+def main():
+    policy=read_json(POLICY,{})
+    try: candidates,source_count=load_candidates()
+    except Exception as e:
+        print(str(e),file=sys.stderr)
+        return 2
+    proofs=load_proofs()
+    live=[]; pending=[]; categorized={c:[] for c in CATEGORIES}
+    rows=[]
+    for item in candidates:
+        proof=proofs.get(item["fingerprint"])
+        if proof_is_valid(proof,item):
+            country=safe_label(proof.get("country","НЕИЗВЕСТНО"))
+            region=safe_label(proof.get("region","НЕИЗВЕСТНО"))
+            operator=safe_label(proof.get("operator","НЕИЗВЕСТНО"))
+            if operator not in OPERATORS: operator="НЕИЗВЕСТНО"
+            assigned=proof.get("categories",[])
+            # Service-specific labels require a separate, explicit route-policy proof.
+            if not proof.get("route_policy_verified"): assigned=[]
+            valid=[c for c in assigned if c in CATEGORIES]
+            if not valid: valid=["SAMSON_PUBLIC"]
+            for category in valid:
+                name=f"{category}-{country}-{region}-{operator}-ПРОВЕРЕНО"
+                live.append((name,item["uri"]))
+                categorized[category].append((name,item["uri"]))
+            rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"ПРОВЕРЕНО","categories":valid,"country":country,"region":region,"operator":operator})
+        else:
+            pending.append(item["uri"])
+            rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"ОЖИДАЕТ ПРОВЕРКИ","country":"НЕИЗВЕСТНО","region":"НЕИЗВЕСТНО","operator":"НЕИЗВЕСТНО","categories":[]})
+    # Deterministic outputs. The live list is proof-gated; candidates never leak into it.
+    def emit(items): return "".join(uri.split("#",1)[0]+"#"+name.replace(" ","%20")+"\n" for name,uri in items)
+    OUT.mkdir(parents=True,exist_ok=True)
+    atomic_write(OUT/"subscription.txt",emit(live))
+    atomic_write(OUT/"SAMSON_PUBLIC.txt",emit(categorized["SAMSON_PUBLIC"]))
+    for category in CATEGORIES:
+        atomic_write(OUT/f"{category}.txt",emit(categorized[category]))
+    atomic_write(OUT/"PENDING.txt","".join(x.split("#",1)[0]+"\n" for x in pending))
+    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","generated_at":now(),"sources_ok":source_count,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{k:len(v) for k,v in categorized.items()},"policy":"fail-closed; proof required","statuses":list(STATUSES)}
+    atomic_write(OUT/"manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
+    atomic_write(OUT/"registry.json",json.dumps(rows,ensure_ascii=False,indent=2)+"\n")
+    stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    HISTORY.mkdir(parents=True,exist_ok=True)
+    atomic_write(HISTORY/f"{stamp}.json",json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
+    # Keep the latest 180 daily/hourly snapshots; git history remains the permanent audit trail.
+    snapshots=sorted(HISTORY.glob("*.json"))
+    for old in snapshots[:-180]: old.unlink(missing_ok=True)
+    print(json.dumps(manifest,ensure_ascii=False,indent=2))
+    return 0
+if __name__=="__main__": raise SystemExit(main())
