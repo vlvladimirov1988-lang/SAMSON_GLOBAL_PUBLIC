@@ -139,6 +139,22 @@ def parse_uri(line):
     identity_fingerprint = hashlib.sha256(identity_material.encode("utf-8")).hexdigest()
     return {"uri": s, "protocol": scheme.upper(), "host": host,
             "fingerprint": fingerprint, "identity_fingerprint": identity_fingerprint}
+
+def brand_whitelist_line(line):
+    """Brand VPN URIs copied into whitelist/rule inventories; preserve non-URI rules."""
+    value = str(line or "").strip()
+    item = parse_uri(value)
+    if item is None:
+        return value
+    display_name = format_profile_name(
+        "SAMSON_WHITELIST", item["protocol"], "ОЖИДАЕТ ПРОВЕРКИ",
+        source_label=item["host"],
+    )
+    branded = set_uri_display_name(item["uri"], display_name)
+    if not validate_profile_uri(branded):
+        raise RuntimeError("branding validation failed for a whitelist profile")
+    return branded
+
 def load_candidates():
     RAW.mkdir(parents=True,exist_ok=True)
     downloaded = {}
@@ -369,7 +385,11 @@ def main():
         source_path=RAW/source_name
         if source_path.exists():
             rules.append(f"# ИСТОЧНИК: {source_name}")
-            rules.extend(line.strip() for line in source_path.read_text(encoding="utf-8",errors="replace").splitlines() if line.strip() and not line.lstrip().startswith("#"))
+            rules.extend(
+                brand_whitelist_line(line)
+                for line in source_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                if line.strip() and not line.lstrip().startswith("#")
+            )
     atomic_write(OUT/"SAMSON_WHITELIST.txt","\n".join(rules)+"\n" if rules else "# ПРАВИЛА ПОКА НЕ ЗАГРУЖЕНЫ\n")
     atomic_write(OUT/"SAMSON_WHITELIST_RULES.txt","\n".join(rules)+"\n" if rules else "# ПРАВИЛА ПОКА НЕ ЗАГРУЖЕНЫ\n")
     atomic_write(OUT/"PENDING.txt","".join(x.split("#",1)[0]+"\n" for x in pending))

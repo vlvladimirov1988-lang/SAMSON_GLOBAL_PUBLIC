@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-from scripts.publish import fetch, generate_qr, parse_uri, proof_is_valid, subscription_url, QR_BORDER, QR_ERROR_CORRECTION
+from scripts.publish import fetch, generate_qr, parse_uri, proof_is_valid, subscription_url, QR_BORDER, QR_ERROR_CORRECTION, brand_whitelist_line
 
 
 class ParseUriTests(unittest.TestCase):
@@ -32,6 +32,19 @@ class ParseUriTests(unittest.TestCase):
 
     def test_oversized_uri_is_rejected(self):
         self.assertIsNone(parse_uri("vless://" + "a" * 17000))
+
+
+    def test_whitelist_vpn_uri_gets_fixed_russian_brand_without_changing_transport(self):
+        original = "vless://11111111-1111-4111-8111-111111111111@edge.example:443?security=tls#🇫🇷 France | [*CIDR]"
+        branded = brand_whitelist_line(original)
+        self.assertEqual(branded.partition("#")[0], original.partition("#")[0])
+        display = __import__("urllib.parse", fromlist=["unquote"]).unquote(branded.partition("#")[2])
+        self.assertTrue(display.startswith("🇷🇺 ⏳ SAMSON | WHITELIST | VLESS"))
+        self.assertNotIn("🇫🇷", display)
+
+    def test_whitelist_non_uri_rule_is_preserved(self):
+        rule = "198.51.100.0/24"
+        self.assertEqual(brand_whitelist_line(rule), rule)
 
     def test_subscription_url_is_public_and_credential_free(self):
         url = subscription_url("SAMSON_TOP20")
