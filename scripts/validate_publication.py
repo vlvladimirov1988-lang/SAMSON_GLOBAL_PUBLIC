@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.publish import parse_uri, subscription_url
+from samson_branding import BRANDING_VERSION, validate_profile_uri
 
 OUT = ROOT / "data" / "published"
 QR_ROOT = ROOT / "docs" / "QR"
@@ -62,6 +63,8 @@ def validate() -> list[str]:
             if value.lower().startswith(("vless://", "vmess://", "trojan://", "ss://", "ssr://", "hysteria2://", "hy2://", "tuic://")):
                 if parse_uri(value) is None:
                     errors.append(f"{path.name}:{number}: malformed configuration URI")
+                elif path.name != "PENDING.txt" and not validate_profile_uri(value):
+                    errors.append(f"{path.name}:{number}: missing Russian SAMSON branding or contains a foreign flag")
 
     for json_path in sorted(OUT.glob("*.json")):
         try:
@@ -81,6 +84,9 @@ def validate() -> list[str]:
             manifest = {}
     except (OSError, json.JSONDecodeError):
         errors.append("manifest.json: missing or invalid JSON")
+
+    if manifest.get("branding_version") != BRANDING_VERSION:
+        errors.append("manifest.json: branding_version does not match the canonical engine")
 
     for name in SUBSCRIPTIONS:
         txt = OUT / f"{name}.txt"

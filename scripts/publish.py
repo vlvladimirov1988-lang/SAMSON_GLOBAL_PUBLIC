@@ -17,6 +17,9 @@ OUT = DATA / "published"
 HISTORY = DATA / "history"
 POLICY = ROOT / "config" / "policy.json"
 VERIFIED = ROOT / "config" / "verified.json"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from samson_branding import BRANDING_VERSION, format_profile_name, set_uri_display_name, subscription_title, validate_profile_uri
 SOURCE_BASE = "https://raw.githubusercontent.com/igareck/vpn-configs-for-russia/main/"
 SOURCES = [
  "BLACK_VLESS_RUS.txt", "BLACK_VLESS_RUS_mobile.txt", "BLACK_SS+All_RUS.txt",
@@ -125,7 +128,14 @@ def parse_uri(line):
         return None
     canonical = s.split("#", 1)[0]
     fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    return {"uri": s, "protocol": scheme.upper(), "host": host, "fingerprint": fingerprint}
+    identity_material = canonical
+    if scheme == "vmess":
+        identity_obj = dict(obj)
+        identity_obj.pop("ps", None)
+        identity_material = json.dumps(identity_obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    identity_fingerprint = hashlib.sha256(identity_material.encode("utf-8")).hexdigest()
+    return {"uri": s, "protocol": scheme.upper(), "host": host,
+            "fingerprint": fingerprint, "identity_fingerprint": identity_fingerprint}
 def load_candidates():
     RAW.mkdir(parents=True,exist_ok=True)
     downloaded = {}
@@ -237,16 +247,16 @@ def main():
     if previous_path.exists():
         for old_line in previous_path.read_text(encoding="utf-8").splitlines():
             old_item=parse_uri(old_line)
-            if old_item: previous[old_item["fingerprint"]]=old_line
+            if old_item: previous[old_item.get("identity_fingerprint", old_item["fingerprint"])]=old_line
     for item in candidates:
         proof=proofs.get(item["fingerprint"])
         if proof and proof.get("status")=="НЕ РАБОТАЕТ" and int(proof.get("consecutive_failures",0))>=2 and proof.get("failure_evidence"):
-            previous.pop(item["fingerprint"],None)
+            previous.pop(item.get("identity_fingerprint", item["fingerprint"]),None)
             pending.append(item["uri"])
-            rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"НЕ РАБОТАЕТ","country":"НЕИЗВЕСТНО","region":"НЕИЗВЕСТНО","operator":"НЕИЗВЕСТНО","categories":[]})
+            rows.append({**{k:v for k,v in item.items() if k not in {"uri", "identity_fingerprint"}},"status":"НЕ РАБОТАЕТ","country":"НЕИЗВЕСТНО","region":"НЕИЗВЕСТНО","operator":"НЕИЗВЕСТНО","categories":[]})
             continue
         if proof_is_valid(proof,item,policy.get("verification_ttl_hours",24)):
-            previous.pop(item["fingerprint"],None)
+            previous.pop(item.get("identity_fingerprint", item["fingerprint"]),None)
             country=safe_label(proof.get("country","НЕИЗВЕСТНО"))
             region=safe_label(proof.get("region","НЕИЗВЕСТНО"))
             operator=safe_label(proof.get("operator","НЕИЗВЕСТНО"))
@@ -274,24 +284,31 @@ def main():
             ping_tag=f"-PING-{int(ping)}MS" if ping is not None and ping > 0 else ""
             speed_tag=f"-DL-{speed:g}MBPS" if speed is not None and speed >= 0 else ""
             for category in sorted(valid):
-                name=f"{category}-{country}-{region}-{operator}{ping_tag}{speed_tag}-ПРОВЕРЕНО"
+                name=format_profile_name(category, item["protocol"], "ПРОВЕРЕНО", ping, speed, country, region, operator, item["host"])
                 live.append((name,item["uri"]))
                 categorized[category].append((name,item["uri"]))
             ranked.append((item,proof))
-            rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"ПРОВЕРЕНО","categories":sorted(valid),"country":country,"region":region,"operator":operator})
+            rows.append({**{k:v for k,v in item.items() if k not in {"uri", "identity_fingerprint"}},"status":"ПРОВЕРЕНО","categories":sorted(valid),"country":country,"region":region,"operator":operator})
         else:
             pending.append(item["uri"])
-            rows.append({**{k:v for k,v in item.items() if k!="uri"},"status":"ОЖИДАЕТ ПРОВЕРКИ","country":"НЕИЗВЕСТНО","region":"НЕИЗВЕСТНО","operator":"НЕИЗВЕСТНО","categories":[]})
+            rows.append({**{k:v for k,v in item.items() if k not in {"uri", "identity_fingerprint"}},"status":"ОЖИДАЕТ ПРОВЕРКИ","country":"НЕИЗВЕСТНО","region":"НЕИЗВЕСТНО","operator":"НЕИЗВЕСТНО","categories":[]})
     # A missing source record is not proof of failure. Retain the prior live copy
     # until two independently evidenced failure checks have been recorded.
     for fp,old_line in previous.items():
         parsed=parse_uri(old_line)
         if parsed:
-            name=old_line.split("#",1)[1] if "#" in old_line else "SAMSON_PUBLIC-НЕИЗВЕСТНО-НЕИЗВЕСТНО-НЕИЗВЕСТНО-ПРОВЕРЕНО"
+            name=format_profile_name("SAMSON_PUBLIC", parsed["protocol"], "УСТАРЕЛО", source_label=parsed["host"])
             retained.append((name,old_line))
-            rows.append({k:v for k,v in parsed.items() if k!="uri"} | {"status":"УСТАРЕЛО","retained_last_known_good":True,"categories":[]})
+            rows.append({k:v for k,v in parsed.items() if k not in {"uri", "identity_fingerprint"}} | {"status":"УСТАРЕЛО","retained_last_known_good":True,"categories":[]})
     # Deterministic outputs. The live list is proof-gated; candidates never leak into it.
-    def emit(items): return "".join(uri.split("#",1)[0]+"#"+name.replace(" ","%20")+"\n" for name,uri in items)
+    def emit(items):
+        output=[]
+        for name,uri in items:
+            branded=set_uri_display_name(uri,name)
+            if not validate_profile_uri(branded):
+                raise RuntimeError("branding validation failed for a generated profile")
+            output.append(branded+"\n")
+        return "".join(output)
     OUT.mkdir(parents=True,exist_ok=True)
     atomic_write(OUT/"subscription.txt",emit(live))
     atomic_write(OUT/"SAMSON_PUBLIC.txt",emit(categorized["SAMSON_PUBLIC"]))
@@ -299,20 +316,23 @@ def main():
         atomic_write(OUT/f"{category}.txt",emit(categorized[category]))
 
     # Кандидатные подписки не являются подтверждением работоспособности или доступа к сервисам.
-    def candidate_emit(items, label):
-        return "".join(x["uri"].split("#",1)[0]+"#"+label+"\n" for x in items)
-    atomic_write(OUT/"SAMSON_GLOBAL.txt",candidate_emit(candidates,"КАНДИДАТ-ОЖИДАЕТ-ПРОВЕРКИ"))
-    atomic_write(OUT/"SAMSON_TEST.txt",candidate_emit([parse_uri(x) for x in pending if parse_uri(x)],"ТЕСТОВЫЙ-КАНДИДАТ"))
+    def candidate_emit(items, category):
+        return emit([
+            (format_profile_name(category, item["protocol"], "ОЖИДАЕТ ПРОВЕРКИ", source_label=item["host"]), item["uri"])
+            for item in items
+        ])
+    atomic_write(OUT/"SAMSON_GLOBAL.txt",candidate_emit(candidates,"SAMSON_GLOBAL"))
+    atomic_write(OUT/"SAMSON_TEST.txt",candidate_emit([parse_uri(x) for x in pending if parse_uri(x)],"SAMSON_TEST"))
     # Protocol-specific candidate inventories; not proof-gated live subscriptions.
     protocol_map = {"SAMSON_VLESS":{"VLESS"},"SAMSON_VMESS":{"VMESS"},"SAMSON_TROJAN":{"TROJAN"},"SAMSON_SHADOWSOCKS":{"SS","SSR"},"SAMSON_HYSTERIA2":{"HYSTERIA2","HY2"},"SAMSON_TUIC":{"TUIC"}}
     for category, protocols in protocol_map.items():
         subset = [item for item in candidates if item["protocol"] in protocols]
-        atomic_write(OUT/f"{category}.txt",candidate_emit(subset,"КАНДИДАТ-ПО-ПРОТОКОЛУ"))
+        atomic_write(OUT/f"{category}.txt",candidate_emit(subset,category))
     for category in ("SAMSON_GPT","SAMSON_GEMINI","SAMSON_YOUTUBE","SAMSON_TELEGRAM"):
-        atomic_write(OUT/f"{category}.txt",candidate_emit(candidates,"КАНДИДАТ-ДЛЯ-ПРОВЕРКИ-СЕРВИСА"))
+        atomic_write(OUT/f"{category}.txt",candidate_emit(candidates,category))
     # Platform lists are import-oriented candidate pools, not proof of client compatibility.
     for category in ("SAMSON_IOS","SAMSON_ANDROID"):
-        atomic_write(OUT/f"{category}.txt",candidate_emit(candidates,"КАНДИДАТ-ДЛЯ-ПРОВЕРКИ-КЛИЕНТА"))
+        atomic_write(OUT/f"{category}.txt",candidate_emit(candidates,category))
 
     def metric(proof,key,default=None):
         try: return float(proof.get(key))
@@ -321,23 +341,24 @@ def main():
     by_stability=sorted([(i,p) for i,p in ranked if metric(p,"success_rate") is not None and int(p.get("sample_count",0) or 0)>=5],key=lambda x:(-metric(x[1],"success_rate"),metric(x[1],"latency_ms",999999)))
     by_speed=sorted([(i,p) for i,p in ranked if metric(p,"download_mbps") is not None],key=lambda x:-metric(x[1],"download_mbps"))
     by_premium=sorted(ranked,key=lambda x:(-metric(x[1],"success_rate",0),metric(x[1],"latency_ms",999999),-metric(x[1],"download_mbps",0)))
-    def ranked_emit(pairs, limit, title):
+    def ranked_emit(pairs, limit, category):
         out=[]
         for item,proof in pairs[:limit]:
             country=safe_label(proof.get("country","НЕИЗВЕСТНО"))
             region=safe_label(proof.get("region","НЕИЗВЕСТНО"))
+            operator=safe_label(proof.get("operator","НЕИЗВЕСТНО"))
             ping=metric(proof,"latency_ms")
             speed=metric(proof,"download_mbps")
-            tags=(f"-ЗАДЕРЖКА-{int(ping)}МС" if ping and ping>0 else "")+(f"-СКОРОСТЬ-{speed:g}МБИТ" if speed is not None and speed>=0 else "")
-            out.append((f"{title}-{country}-{region}{tags}-ПРОВЕРЕНО",item["uri"]))
+            name=format_profile_name(category,item["protocol"],"ПРОВЕРЕНО",ping,speed,country,region,operator,item["host"])
+            out.append((name,item["uri"]))
         return emit(out)
-    atomic_write(OUT/"SAMSON_TOP10.txt",ranked_emit(by_ping,10,"SAMSON-ТОП10"))
-    atomic_write(OUT/"SAMSON_TOP20.txt",ranked_emit(by_ping,20,"SAMSON-ТОП20"))
-    atomic_write(OUT/"SAMSON_TOP30.txt",ranked_emit(by_ping,30,"SAMSON-ТОП30"))
-    atomic_write(OUT/"SAMSON_FAST.txt",ranked_emit(by_ping,100,"SAMSON-БЫСТРЫЕ"))
-    atomic_write(OUT/"SAMSON_STABLE.txt",ranked_emit(by_stability,100,"SAMSON-СТАБИЛЬНЫЕ"))
-    atomic_write(OUT/"SAMSON_SPEED.txt",ranked_emit(by_speed,100,"SAMSON-СКОРОСТНЫЕ"))
-    atomic_write(OUT/"SAMSON_PREMIUM.txt",ranked_emit(by_premium,50,"SAMSON-ПРЕМИУМ"))
+    atomic_write(OUT/"SAMSON_TOP10.txt",ranked_emit(by_ping,10,"SAMSON_TOP10"))
+    atomic_write(OUT/"SAMSON_TOP20.txt",ranked_emit(by_ping,20,"SAMSON_TOP20"))
+    atomic_write(OUT/"SAMSON_TOP30.txt",ranked_emit(by_ping,30,"SAMSON_TOP30"))
+    atomic_write(OUT/"SAMSON_FAST.txt",ranked_emit(by_ping,100,"SAMSON_FAST"))
+    atomic_write(OUT/"SAMSON_STABLE.txt",ranked_emit(by_stability,100,"SAMSON_STABLE"))
+    atomic_write(OUT/"SAMSON_SPEED.txt",ranked_emit(by_speed,100,"SAMSON_SPEED"))
+    atomic_write(OUT/"SAMSON_PREMIUM.txt",ranked_emit(by_premium,50,"SAMSON_PREMIUM"))
 
     # WHITE — это правила CIDR/SNI, а не список VPN-серверов.
     rules=[]
@@ -350,7 +371,7 @@ def main():
     atomic_write(OUT/"SAMSON_WHITELIST_RULES.txt","\n".join(rules)+"\n" if rules else "# ПРАВИЛА ПОКА НЕ ЗАГРУЖЕНЫ\n")
     atomic_write(OUT/"PENDING.txt","".join(x.split("#",1)[0]+"\n" for x in pending))
     atomic_write(OUT/"RETAINED.txt",emit(retained))
-    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","policy_version":policy.get("version","unknown"),"generated_at":now(),"sources_ok":source_count,"source_sha256":source_hashes,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{**{k:len(v) for k,v in categorized.items()},"SAMSON_GLOBAL":len(candidates),"SAMSON_IOS":len(candidates),"SAMSON_ANDROID":len(candidates),"SAMSON_TEST":len(pending),"SAMSON_TOP10":min(10,len(by_ping)),"SAMSON_TOP20":min(20,len(by_ping)),"SAMSON_TOP30":min(30,len(by_ping)),"SAMSON_FAST":min(100,len(by_ping)),"SAMSON_STABLE":min(100,len(by_stability)),"SAMSON_SPEED":min(100,len(by_speed)),"SAMSON_PREMIUM":min(50,len(by_premium)),"SAMSON_GPT":len(candidates),"SAMSON_GEMINI":len(candidates),"SAMSON_YOUTUBE":len(candidates),"SAMSON_TELEGRAM":len(candidates)},"policy":"verified rankings require evidence; candidate pools are explicitly unverified","statuses":list(STATUSES)}
+    manifest={"brand":"SAMSON VPN | GLOBAL MASTER","branding_version":BRANDING_VERSION,"policy_version":policy.get("version","unknown"),"generated_at":now(),"sources_ok":source_count,"source_sha256":source_hashes,"unique_candidates":len(candidates),"verified_live":len(live),"pending":len(pending),"categories":{**{k:len(v) for k,v in categorized.items()},"SAMSON_GLOBAL":len(candidates),"SAMSON_IOS":len(candidates),"SAMSON_ANDROID":len(candidates),"SAMSON_TEST":len(pending),"SAMSON_TOP10":min(10,len(by_ping)),"SAMSON_TOP20":min(20,len(by_ping)),"SAMSON_TOP30":min(30,len(by_ping)),"SAMSON_FAST":min(100,len(by_ping)),"SAMSON_STABLE":min(100,len(by_stability)),"SAMSON_SPEED":min(100,len(by_speed)),"SAMSON_PREMIUM":min(50,len(by_premium)),"SAMSON_GPT":len(candidates),"SAMSON_GEMINI":len(candidates),"SAMSON_YOUTUBE":len(candidates),"SAMSON_TELEGRAM":len(candidates)},"policy":"verified rankings require evidence; candidate pools are explicitly unverified","statuses":list(STATUSES)}
     previous_manifest = read_json(OUT / "manifest.json", {})
     comparable = dict(manifest)
     previous_comparable = dict(previous_manifest) if isinstance(previous_manifest, dict) else {}
@@ -405,7 +426,7 @@ def main():
         sub_path = OUT / f"{sub_name}.txt"
         subscription_sha256 = hashlib.sha256(sub_path.read_bytes()).hexdigest() if sub_path.exists() else "EMPTY"
         count = sum(1 for line in sub_path.read_text(encoding="utf-8").splitlines() if line.strip() and not line.lstrip().startswith("#")) if sub_path.exists() else 0
-        doc = f"""# {sub_name}
+        doc = f"""# {subscription_title(sub_name)}
 
 **Назначение:** {descriptions[sub_name]}
 
@@ -438,7 +459,7 @@ QR-код ведёт прямо на файл этой подписки. Есл�
 **SAMSON VPN | GLOBAL MASTER** · ONE DATABASE. ALL CONNECTIONS.
 """
         atomic_write(qr_root / f"{sub_name}.md", doc)
-    atomic_write(qr_root / "README.md", "# Подписки SAMSON — файл и QR\n\nКаждый документ содержит один QR-код и прямую ссылку на соответствующий TXT-файл. Выбирайте документ нужной категории.\n\n" + "".join(f"- [{name}]({name}.md)\n" for name in subscription_names))
+    atomic_write(qr_root / "README.md", "# Подписки SAMSON — файл и QR\n\nКаждый документ содержит один QR-код и прямую ссылку на соответствующий TXT-файл. Выбирайте документ нужной категории.\n\n" + "".join(f"- [{subscription_title(name)}]({name}.md)\n" for name in subscription_names))
     atomic_write(OUT/"manifest.json",json.dumps(manifest,ensure_ascii=False,indent=2)+"\n")
     atomic_write(OUT/"registry.json",json.dumps(rows,ensure_ascii=False,indent=2)+"\n")
     stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
