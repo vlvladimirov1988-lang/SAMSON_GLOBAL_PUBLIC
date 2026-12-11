@@ -1,4 +1,4 @@
-# SAMSON_HYSTERIA2
+# 🇷🇺 🔌 SAMSON | HYSTERIA2
 
 **Назначение:** Конфигурации протокола Hysteria2.
 
@@ -10,9 +10,9 @@
 
 **QR для печати:** [PNG](images/SAMSON_HYSTERIA2.png) · [SVG](images/SAMSON_HYSTERIA2.svg)
 
-**Записей в последней публикации:** 0
+**Записей в последней публикации:** 5
 
-**SHA-256 файла подписки:** `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
+**SHA-256 файла подписки:** `8ea4388d4f6a295a8aa6e2ff6aaffb922974fabb07d978a15ee572416596c2fe`
 
 **Версия политики:** 4.0
 

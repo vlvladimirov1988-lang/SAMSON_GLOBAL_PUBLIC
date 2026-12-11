@@ -1,4 +1,4 @@
-# SAMSON_TROJAN
+# 🇷🇺 🔌 SAMSON | TROJAN
 
 **Назначение:** Конфигурации протокола Trojan.
 

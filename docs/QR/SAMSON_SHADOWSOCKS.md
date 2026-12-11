@@ -1,4 +1,4 @@
-# SAMSON_SHADOWSOCKS
+# 🇷🇺 🔌 SAMSON | SHADOWSOCKS
 
 **Назначение:** Конфигурации Shadowsocks и SSR.
 
