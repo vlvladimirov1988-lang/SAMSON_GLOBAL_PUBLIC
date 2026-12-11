@@ -4,7 +4,12 @@ from __future__ import annotations
 import argparse,base64,json,re,hashlib
 from collections import Counter
 from pathlib import Path
+import sys
 from urllib.parse import urlsplit,parse_qs,unquote
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from scripts.publish import parse_uri
 ROOT=Path(__file__).resolve().parents[1]
 def inspect(uri):
