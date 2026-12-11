@@ -5,10 +5,14 @@ import json
 import re
 import urllib.parse
 
-BRANDING_VERSION = "1.0.1"
+BRANDING_VERSION = "1.0.2"
 BRAND_FLAG = "🇷🇺"
 BRAND_NAME = "SAMSON"
 _FLAG_PAIR_RE = re.compile(r"[\U0001F1E6-\U0001F1FF]{2}")
+_PREFIX_RE = re.compile(
+    r"(?:🇷🇺\s*)?(?:\S+\s+)?SAMSON\s*\|\s*[^|]+(?:\s*\|\s*[^|]+){0,4}\s*",
+    re.IGNORECASE,
+)
 
 _BADGES = {
     "PUBLIC": "🛡️", "LOW PING": "⚡", "FAST": "⚡", "STABLE": "🛡️",
@@ -29,7 +33,13 @@ def category_label(category: str) -> str:
 
 
 def _clean(value: object) -> str:
-    text = str(value or "").replace(BRAND_FLAG, " ")
+    text = str(value or "").strip()
+    while True:
+        cleaned = _PREFIX_RE.sub(" ", text)
+        if cleaned == text:
+            break
+        text = cleaned.strip()
+    text = text.replace(BRAND_FLAG, " ")
     text = _FLAG_PAIR_RE.sub(" ", text)
     return re.sub(r"[\s|,;]+", " ", text).strip()
 

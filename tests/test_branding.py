@@ -16,6 +16,12 @@ class BrandingTests(unittest.TestCase):
         self.assertTrue(name.startswith("🇷🇺 🚀 SAMSON | FAST | VLESS"))
         self.assertNotIn("🇺🇸", name)
 
+    def test_repeated_samson_prefixes_are_removed_from_source_label(self):
+        source = "🇷🇺 ⚡ SAMSON | FAST | VLESS | ПРОВЕРЕНО | PING-50MS ; 🇷🇺 🚀 SAMSON | GLOBAL | VMESS | ПРОВЕРЕНО"
+        name = format_profile_name("SAMSON_PUBLIC", "VLESS", "ПРОВЕРЕНО", 50, source_label=source)
+        self.assertEqual(name.count("SAMSON"), 1)
+        self.assertNotIn("🇷🇺 ⚡ SAMSON | FAST", name)
+
     def test_candidate_profiles_are_not_marked_as_verified_fast(self):
         name = format_profile_name("SAMSON_GLOBAL", "VLESS", "ОЖИДАЕТ ПРОВЕРКИ", source_label="node.example")
         self.assertTrue(name.startswith("🇷🇺 ⏳ SAMSON | GLOBAL"))
@@ -50,7 +56,7 @@ class BrandingTests(unittest.TestCase):
         self.assertEqual(before["identity_fingerprint"], after["identity_fingerprint"])
 
     def test_branding_version(self):
-        self.assertEqual(BRANDING_VERSION, "1.0.1")
+        self.assertEqual(BRANDING_VERSION, "1.0.2")
 
     def test_opaque_vmess_payload_falls_back_to_fragment(self):
         original = "vmess://opaque-not-json#old"
