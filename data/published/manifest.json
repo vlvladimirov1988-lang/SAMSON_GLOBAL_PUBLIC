@@ -1,8 +1,8 @@
 {
   "brand": "SAMSON VPN | GLOBAL MASTER",
-  "branding_version": "1.0.1",
+  "branding_version": "1.0.2",
   "policy_version": "4.0",
-  "generated_at": "2026-12-11T18:13:22+00:00",
+  "generated_at": "2026-12-11T18:16:34+00:00",
   "sources_ok": 8,
   "source_sha256": {
     "BLACK_VLESS_RUS.txt": "5f6f1461990ed4251627cfac63aec1a9692436c4fe7fd622aa71987446d0afc0",
