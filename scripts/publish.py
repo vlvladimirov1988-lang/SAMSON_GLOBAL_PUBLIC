@@ -81,6 +81,7 @@ def parse_uri(line):
             return None
         if scheme == "vmess":
             raw = tail.split("?", 1)[0]
+            vmess_query = tail.partition("?")[2] if "?" in tail else ""
             if not raw or len(raw) > MAX_URI_LENGTH:
                 return None
             padded = raw + "=" * ((4 - len(raw) % 4) % 4)
@@ -133,6 +134,8 @@ def parse_uri(line):
         identity_obj = dict(obj)
         identity_obj.pop("ps", None)
         identity_material = json.dumps(identity_obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        if vmess_query:
+            identity_material += "?" + vmess_query
     identity_fingerprint = hashlib.sha256(identity_material.encode("utf-8")).hexdigest()
     return {"uri": s, "protocol": scheme.upper(), "host": host,
             "fingerprint": fingerprint, "identity_fingerprint": identity_fingerprint}

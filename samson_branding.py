@@ -102,8 +102,9 @@ def set_uri_display_name(uri: str, display_name: str) -> str:
         raise ValueError("Unsupported URI: missing scheme")
     connection, _marker, _old_name = remainder.partition("#")
     if scheme.lower() == "vmess":
-        padded = connection + ("=" * (-len(connection) % 4))
-        payload = base64.urlsafe_b64decode(padded.encode("ascii"))
+        payload_part, query_marker, query = connection.partition("?")
+        padded = payload_part + ("=" * (-len(payload_part) % 4))
+        payload = base64.b64decode(padded.encode("ascii"), altchars=b"-_", validate=True)
         config = None
         try:
             candidate = json.loads(payload)
@@ -124,8 +125,9 @@ def set_uri_display_name(uri: str, display_name: str) -> str:
             fragment = urllib.parse.quote(str(display_name), safe="[]|_-.()")
             return f"{scheme}://{connection}#{fragment}"
         config["ps"] = display_name
-        connection = base64.urlsafe_b64encode(
+        encoded = base64.urlsafe_b64encode(
             json.dumps(config, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         ).decode("ascii").rstrip("=")
+        connection = encoded + (("?" + query) if query_marker else "")
     fragment = urllib.parse.quote(str(display_name), safe="[]|_-.()")
     return f"{scheme}://{connection}#{fragment}"

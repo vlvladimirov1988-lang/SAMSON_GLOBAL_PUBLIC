@@ -59,6 +59,19 @@ class BrandingTests(unittest.TestCase):
         self.assertEqual(updated.split("#", 1)[0], original.split("#", 1)[0])
         self.assertEqual(urllib.parse.unquote(updated.split("#", 1)[1]), display)
 
+    def test_vmess_query_parameters_are_preserved_during_branding(self):
+        config = {"v":"2","ps":"old","add":"edge.example","port":"443","id":"abc","net":"ws"}
+        encoded = base64.urlsafe_b64encode(json.dumps(config).encode()).decode().rstrip("=")
+        original = "vmess://" + encoded + "?mode=fast#old"
+        display = format_profile_name("SAMSON_PUBLIC", "VMESS", "ПРОВЕРЕНО", 50)
+        updated = set_uri_display_name(original, display)
+        self.assertIn("?mode=fast#", updated)
+        payload = updated.split("://",1)[1].split("?",1)[0]
+        payload += "=" * (-len(payload) % 4)
+        decoded = json.loads(base64.urlsafe_b64decode(payload).decode("utf-8"))
+        self.assertEqual(decoded["ps"], display)
+        self.assertEqual(parse_uri(updated)["identity_fingerprint"], parse_uri(original)["identity_fingerprint"])
+
 
 if __name__ == "__main__":
     unittest.main()
