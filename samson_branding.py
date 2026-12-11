@@ -5,7 +5,7 @@ import json
 import re
 import urllib.parse
 
-BRANDING_VERSION = "1.0.0"
+BRANDING_VERSION = "1.0.1"
 BRAND_FLAG = "🇷🇺"
 BRAND_NAME = "SAMSON"
 _FLAG_PAIR_RE = re.compile(r"[\U0001F1E6-\U0001F1FF]{2}")
@@ -104,22 +104,26 @@ def set_uri_display_name(uri: str, display_name: str) -> str:
     if scheme.lower() == "vmess":
         payload_part, query_marker, query = connection.partition("?")
         padded = payload_part + ("=" * (-len(payload_part) % 4))
-        payload = base64.b64decode(padded.encode("ascii"), altchars=b"-_", validate=True)
-        config = None
         try:
-            candidate = json.loads(payload)
-            if isinstance(candidate, dict):
-                config = candidate
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            pass
-        for encoding in ("utf-8", "gbk", "latin-1") if config is None else ():
+            payload = base64.b64decode(padded.encode("ascii"), altchars=b"-_", validate=True)
+        except (ValueError, UnicodeEncodeError):
+            payload = None
+        config = None
+        if payload is not None:
             try:
-                candidate = json.loads(payload.decode(encoding))
+                candidate = json.loads(payload)
                 if isinstance(candidate, dict):
                     config = candidate
-                    break
             except (UnicodeDecodeError, json.JSONDecodeError):
-                continue
+                pass
+            for encoding in ("utf-8", "gbk", "latin-1") if config is None else ():
+                try:
+                    candidate = json.loads(payload.decode(encoding))
+                    if isinstance(candidate, dict):
+                        config = candidate
+                        break
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    continue
         if config is None:
             # Keep opaque VMess connection bytes untouched; brand the fragment.
             fragment = urllib.parse.quote(str(display_name), safe="[]|_-.()")
