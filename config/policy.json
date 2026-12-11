@@ -110,7 +110,7 @@
       "note": "URI-подписка. Совместимость зависит от конкретного клиента, версии и поддерживаемых протоколов."
     }
   },
-  "branding_version": "1.0.0",
+  "branding_version": "1.0.2",
   "display_name_template": "🇷🇺 [STATUS_EMOJI] SAMSON | [CATEGORY] | [PROTOCOL] | [MEASURED_METADATA]",
   "brand_flag": "🇷🇺",
   "foreign_country_flags_allowed": false
