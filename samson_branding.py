@@ -105,7 +105,13 @@ def set_uri_display_name(uri: str, display_name: str) -> str:
         padded = connection + ("=" * (-len(connection) % 4))
         payload = base64.urlsafe_b64decode(padded.encode("ascii"))
         config = None
-        for encoding in ("utf-8", "gbk", "latin-1"):
+        try:
+            candidate = json.loads(payload)
+            if isinstance(candidate, dict):
+                config = candidate
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            pass
+        for encoding in ("utf-8", "gbk", "latin-1") if config is None else ():
             try:
                 candidate = json.loads(payload.decode(encoding))
                 if isinstance(candidate, dict):
@@ -114,7 +120,9 @@ def set_uri_display_name(uri: str, display_name: str) -> str:
             except (UnicodeDecodeError, json.JSONDecodeError):
                 continue
         if config is None:
-            raise ValueError("Cannot safely rewrite VMess display name")
+            # Keep opaque VMess connection bytes untouched; brand the fragment.
+            fragment = urllib.parse.quote(str(display_name), safe="[]|_-.()")
+            return f"{scheme}://{connection}#{fragment}"
         config["ps"] = display_name
         connection = base64.urlsafe_b64encode(
             json.dumps(config, ensure_ascii=False, separators=(",", ":")).encode("utf-8")

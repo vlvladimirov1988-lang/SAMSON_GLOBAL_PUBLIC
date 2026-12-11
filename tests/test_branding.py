@@ -52,6 +52,13 @@ class BrandingTests(unittest.TestCase):
     def test_branding_version(self):
         self.assertEqual(BRANDING_VERSION, "1.0.0")
 
+    def test_opaque_vmess_payload_falls_back_to_fragment(self):
+        original = "vmess://opaque-not-json#old"
+        display = format_profile_name("SAMSON_PUBLIC", "VMESS", "ПРОВЕРЕНО", 50)
+        updated = set_uri_display_name(original, display)
+        self.assertEqual(updated.split("#", 1)[0], original.split("#", 1)[0])
+        self.assertEqual(urllib.parse.unquote(updated.split("#", 1)[1]), display)
+
 
 if __name__ == "__main__":
     unittest.main()
