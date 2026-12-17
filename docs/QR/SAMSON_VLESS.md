@@ -10,9 +10,9 @@
 
 **QR для печати:** [PNG](images/SAMSON_VLESS.png) · [SVG](images/SAMSON_VLESS.svg)
 
-**Записей в последней публикации:** 849
+**Записей в последней публикации:** 1404
 
-**SHA-256 файла подписки:** `9d65cc442ecab20f63f2b2e74b54e02728e444bbfcf0ebf849988f94117a8eb4`
+**SHA-256 файла подписки:** `1fe2dfba3e8a63dffafd6eb02591ec0cc5f7fa4b827c29e4faad03304a4fb8eb`
 
 **Версия политики:** 4.0
 
