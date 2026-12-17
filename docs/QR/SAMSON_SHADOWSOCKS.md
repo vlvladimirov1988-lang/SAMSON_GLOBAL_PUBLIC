@@ -10,9 +10,9 @@
 
 **QR для печати:** [PNG](images/SAMSON_SHADOWSOCKS.png) · [SVG](images/SAMSON_SHADOWSOCKS.svg)
 
-**Записей в последней публикации:** 291
+**Записей в последней публикации:** 891
 
-**SHA-256 файла подписки:** `d57e19c88879d1541c3590bf6fa2bff6a3218ebbedc24ccb552d857cebb42c61`
+**SHA-256 файла подписки:** `f150278d943330dea9fb28836df60473fa2f0b89d081ca3ac6e751e5268ae138`
 
 **Версия политики:** 4.0
 
