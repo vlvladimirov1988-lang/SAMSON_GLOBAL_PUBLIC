@@ -10,9 +10,9 @@
 
 **QR для печати:** [PNG](images/SAMSON_TELEGRAM.png) · [SVG](images/SAMSON_TELEGRAM.svg)
 
-**Записей в последней публикации:** 937
+**Записей в последней публикации:** 373
 
-**SHA-256 файла подписки:** `29b4981cf89b1c047f1fb60bf9e18f00b5dd2614abddfedc257baefae5c97686`
+**SHA-256 файла подписки:** `a8162ed0f6a2ebe4712f055b9392275c3534d57aadff8dfc1e7b56ff25c17d28`
 
 **Версия политики:** 4.0
 
