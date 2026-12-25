@@ -10,9 +10,9 @@
 
 **QR для печати:** [PNG](images/SAMSON_ANDROID.png) · [SVG](images/SAMSON_ANDROID.svg)
 
-**Записей в последней публикации:** 2180
+**Записей в последней публикации:** 519
 
-**SHA-256 файла подписки:** `ccfbfb3c8798424a3935c6c86aff09872e166967ee2db9d1bdbfadbe4888c7ba`
+**SHA-256 файла подписки:** `9eb6f7fd004d7f7c2943ee391df6c83a32f5c402a5dde4eb91b2ac92190fe973`
 
 **Версия политики:** 4.0
 
