@@ -10,9 +10,9 @@
 
 **QR для печати:** [PNG](images/SAMSON_VMESS.png) · [SVG](images/SAMSON_VMESS.svg)
 
-**Записей в последней публикации:** 91
+**Записей в последней публикации:** 96
 
-**SHA-256 файла подписки:** `43ee332fd6644a782ee69131bd79b064faac1d76f0cb91e93fcf91ba94ba9f5c`
+**SHA-256 файла подписки:** `1bae0260aadb67ab4ca7947025caecba1dfe239aee5ecade5510676d52052dab`
 
 **Версия политики:** 4.0
 
