@@ -10,9 +10,9 @@
 
 **QR для печати:** [PNG](images/SAMSON_GEMINI.png) · [SVG](images/SAMSON_GEMINI.svg)
 
-**Записей в последней публикации:** 602
+**Записей в последней публикации:** 562
 
-**SHA-256 файла подписки:** `47b486709937d29cbfce7ad72cf7f511caac125eaf65e9bccb5ba3aa19662731`
+**SHA-256 файла подписки:** `55835a1872d5a3587f42cad2b54cdff052de9e31fff8daed3afafa12cccaff47`
 
 **Версия политики:** 4.0
 
