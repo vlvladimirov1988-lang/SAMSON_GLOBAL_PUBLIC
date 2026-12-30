@@ -10,9 +10,9 @@
 
 **QR для печати:** [PNG](images/SAMSON_TROJAN.png) · [SVG](images/SAMSON_TROJAN.svg)
 
-**Записей в последней публикации:** 1
+**Записей в последней публикации:** 2
 
-**SHA-256 файла подписки:** `8e501c31960ab01cdf477a26d9d3e49e68bafabb00ee14011d10c4d40a6c37ec`
+**SHA-256 файла подписки:** `0de70a9840b8b8fa9f9c9cbc2092b7fe5c9fad0f5c6c39b3cd2b340321e95ebf`
 
 **Версия политики:** 4.0
 
