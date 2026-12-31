@@ -10,9 +10,9 @@
 
 **QR для печати:** [PNG](images/SAMSON_GLOBAL.png) · [SVG](images/SAMSON_GLOBAL.svg)
 
-**Записей в последней публикации:** 441
+**Записей в последней публикации:** 413
 
-**SHA-256 файла подписки:** `af029bc5b434242fd04ba16e43a04150cfc1f740c390daab31a3fb5a61da482a`
+**SHA-256 файла подписки:** `d187acf8aa76915b3cc61c1aedf9c42cbd3a51233559c6e57ee6a8fbfdbc2f80`
 
 **Версия политики:** 4.0
 
