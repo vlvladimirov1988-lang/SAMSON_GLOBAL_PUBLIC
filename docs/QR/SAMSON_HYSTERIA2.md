@@ -10,9 +10,9 @@
 
 **QR для печати:** [PNG](images/SAMSON_HYSTERIA2.png) · [SVG](images/SAMSON_HYSTERIA2.svg)
 
-**Записей в последней публикации:** 5
+**Записей в последней публикации:** 101
 
-**SHA-256 файла подписки:** `feacd72de678d331ef6093e976499c7ef7c31fdb3e81ee810f006bc342c1ec5b`
+**SHA-256 файла подписки:** `5f8a043eeaa392d7f442fa534157f2a40e6746d2a29dcdeb8935bbeee1e6925b`
 
 **Версия политики:** 4.0
 
